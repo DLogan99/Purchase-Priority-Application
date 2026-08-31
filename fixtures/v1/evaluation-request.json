@@ -1,0 +1,225 @@
+{
+  "document_type": "purchase_priority.evaluation_request",
+  "schema_version": 1,
+  "evaluation_date": "2026-08-31",
+  "owned_items": [
+    {
+      "owned_item_id": "owned.laptop",
+      "title": "Laptop"
+    },
+    {
+      "owned_item_id": "owned.car",
+      "title": "Car"
+    }
+  ],
+  "candidates": [
+    {
+      "candidate_id": "candidate.cable-b",
+      "date_added": "2026-08-31",
+      "metadata": {
+        "title": "Spare cable B",
+        "purchase_source": null,
+        "cost": null,
+        "justification": null
+      },
+      "inputs": {
+        "urgency": "convenience",
+        "perceived_value": "low",
+        "price_comparison": {
+          "rating": 1,
+          "basis": "category_typical"
+        },
+        "owned_item_effect": {
+          "rating": "low",
+          "owned_item_ids": []
+        }
+      }
+    },
+    {
+      "candidate_id": "candidate.tires",
+      "date_added": "2026-08-30",
+      "metadata": {
+        "title": "Replacement tires",
+        "purchase_source": {
+          "label": "Local tire shop",
+          "url": "https://example.com/tires"
+        },
+        "cost": {
+          "amount_minor": 84999,
+          "minor_unit_digits": 2,
+          "currency": "USD"
+        },
+        "justification": "Temporary repair is not a durable fix."
+      },
+      "inputs": {
+        "urgency": "urgent",
+        "perceived_value": "high",
+        "price_comparison": {
+          "rating": 4,
+          "basis": "exact_product"
+        },
+        "owned_item_effect": {
+          "rating": "high",
+          "owned_item_ids": ["owned.car"]
+        }
+      }
+    },
+    {
+      "candidate_id": "candidate.desk",
+      "date_added": "2026-08-01",
+      "metadata": {
+        "title": "Standing desk",
+        "purchase_source": {
+          "label": null,
+          "url": "https://example.com/desks/standing"
+        },
+        "cost": {
+          "amount_minor": 42500,
+          "minor_unit_digits": 2,
+          "currency": "USD"
+        },
+        "justification": "Improve the primary work area."
+      },
+      "inputs": {
+        "urgency": "priority",
+        "perceived_value": "medium",
+        "price_comparison": {
+          "rating": 4,
+          "basis": "close_substitute"
+        },
+        "owned_item_effect": {
+          "rating": "medium",
+          "owned_item_ids": ["owned.laptop"]
+        }
+      }
+    },
+    {
+      "candidate_id": "candidate.headphones",
+      "date_added": "2026-08-24",
+      "metadata": {
+        "title": "Headphones",
+        "purchase_source": null,
+        "cost": null,
+        "justification": "Useful for focused listening."
+      },
+      "inputs": {
+        "urgency": "request",
+        "perceived_value": "high",
+        "price_comparison": {
+          "rating": 5,
+          "basis": "exact_product"
+        },
+        "owned_item_effect": {
+          "rating": "low",
+          "owned_item_ids": []
+        }
+      }
+    },
+    {
+      "candidate_id": "candidate.cable-a",
+      "date_added": "2026-08-31",
+      "metadata": {
+        "title": "Spare cable A",
+        "purchase_source": null,
+        "cost": null,
+        "justification": null
+      },
+      "inputs": {
+        "urgency": "convenience",
+        "perceived_value": "low",
+        "price_comparison": {
+          "rating": 1,
+          "basis": "category_typical"
+        },
+        "owned_item_effect": {
+          "rating": "low",
+          "owned_item_ids": []
+        }
+      }
+    }
+  ],
+  "effective_rules": {
+    "rules_schema_version": 1,
+    "rule_set_id": "initial-v1",
+    "revision": "1",
+    "formula_kind": "weighted_rescale_v1",
+    "day_count_convention": "calendar_date_difference",
+    "date_tiers": [
+      {
+        "tier_id": "new",
+        "min_days": 0,
+        "max_days_exclusive": 7,
+        "factor_points": 0
+      },
+      {
+        "tier_id": "week",
+        "min_days": 7,
+        "max_days_exclusive": 30,
+        "factor_points": 1
+      },
+      {
+        "tier_id": "month",
+        "min_days": 30,
+        "max_days_exclusive": 240,
+        "factor_points": 3
+      },
+      {
+        "tier_id": "eight_months",
+        "min_days": 240,
+        "max_days_exclusive": null,
+        "factor_points": 4
+      }
+    ],
+    "ordinary_urgency_points": {
+      "convenience": 0,
+      "request": 2,
+      "priority": 4
+    },
+    "subjective_level_points": {
+      "low": 0,
+      "medium": 2,
+      "high": 4
+    },
+    "price_rating_points": [0, 1, 2, 3, 4],
+    "ordinary_weights_bp": {
+      "date": 3000,
+      "urgency": 3000,
+      "perceived_value": 2000,
+      "price_comparison": 1000,
+      "owned_item_effect": 1000
+    },
+    "urgent_strategy": "reserved_band_exclude_date",
+    "urgent_weights_bp": {
+      "perceived_value": 5000,
+      "price_comparison": 2500,
+      "owned_item_effect": 2500
+    },
+    "score_scale": 100,
+    "score_bands_unscaled": {
+      "ordinary": {
+        "minimum": 100,
+        "maximum": 800
+      },
+      "urgent": {
+        "minimum": 900,
+        "maximum": 1000
+      }
+    },
+    "rounding_mode": "half_up",
+    "ranking": {
+      "score_basis": "rounded_method_score",
+      "rank_method": "competition",
+      "presentation_tie_breaker": "candidate_id_ascending"
+    },
+    "collection_relative": {
+      "method": "midrank_percentile_bp",
+      "minimum": 0,
+      "maximum": 10000,
+      "singleton": 5000
+    },
+    "owned_item_aggregation": "single_aggregate_no_reference_count_bonus",
+    "justification_adjustment": {
+      "enabled": false
+    }
+  }
+}

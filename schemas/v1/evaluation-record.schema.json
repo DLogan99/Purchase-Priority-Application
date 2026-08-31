@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evaluation-record.schema.json",
+  "title": "Purchase Priority Evaluation Record V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["document_type", "schema_version", "record_id", "recorded_at", "engine", "result"],
+  "properties": {
+    "document_type": {
+      "const": "purchase_priority.evaluation_record"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "record_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._:-]{0,63}$"
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$"
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "source_revision"],
+      "properties": {
+        "name": {"$ref": "#/$defs/provenanceString"},
+        "version": {"$ref": "#/$defs/provenanceString"},
+        "source_revision": {"$ref": "#/$defs/provenanceString"}
+      }
+    },
+    "result": {
+      "$ref": "evaluation-result.schema.json#/$defs/evaluationResult"
+    }
+  },
+  "$defs": {
+    "provenanceString": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[\\x20-\\x7e]+$"
+    }
+  },
+  "$comment": "Create-only atomic persistence and cross-record identity/rule bindings are host responsibilities."
+}

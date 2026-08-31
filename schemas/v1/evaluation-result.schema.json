@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evaluation-result.schema.json",
+  "title": "Purchase Priority Evaluation Outcome V1",
+  "oneOf": [
+    {"$ref": "#/$defs/evaluationResult"},
+    {"$ref": "#/$defs/validationFailure"}
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._:-]{0,63}$"
+    },
+    "positiveSafeInteger": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "fixedPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unscaled", "scale"],
+      "properties": {
+        "unscaled": {"type": "integer", "minimum": 100, "maximum": 1000},
+        "scale": {"const": 100}
+      }
+    },
+    "weightedFactor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["numerator", "denominator"],
+      "properties": {
+        "numerator": {"type": "integer", "minimum": 0, "maximum": 40000},
+        "denominator": {"const": 40000}
+      }
+    },
+    "unroundedScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["numerator", "denominator"],
+      "properties": {
+        "numerator": {"type": "integer", "minimum": 4000000, "maximum": 40000000},
+        "denominator": {"const": 40000}
+      }
+    },
+    "calculationItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidate_id",
+        "priority_band",
+        "method_score",
+        "global_rank",
+        "rank_out_of",
+        "score_tie_size",
+        "presentation_order",
+        "collection_relative_score_bp"
+      ],
+      "properties": {
+        "candidate_id": {"$ref": "#/$defs/identifier"},
+        "priority_band": {"enum": ["ordinary", "urgent"]},
+        "method_score": {"$ref": "#/$defs/fixedPoint"},
+        "global_rank": {"$ref": "#/$defs/positiveSafeInteger"},
+        "rank_out_of": {"$ref": "#/$defs/positiveSafeInteger"},
+        "score_tie_size": {"$ref": "#/$defs/positiveSafeInteger"},
+        "presentation_order": {"$ref": "#/$defs/positiveSafeInteger"},
+        "collection_relative_score_bp": {"type": "integer", "minimum": 0, "maximum": 10000}
+      }
+    },
+    "inputValues": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "urgency",
+        "perceived_value",
+        "price_comparison_rating",
+        "price_comparison_basis",
+        "owned_item_effect_rating"
+      ],
+      "properties": {
+        "urgency": {"enum": ["convenience", "request", "priority", "urgent"]},
+        "perceived_value": {"enum": ["low", "medium", "high"]},
+        "price_comparison_rating": {"type": "integer", "minimum": 1, "maximum": 5},
+        "price_comparison_basis": {"enum": ["exact_product", "close_substitute", "category_typical"]},
+        "owned_item_effect_rating": {"enum": ["low", "medium", "high"]}
+      }
+    },
+    "factorPoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "ordinary_urgency", "perceived_value", "price_comparison", "owned_item_effect"],
+      "properties": {
+        "date": {"type": "integer", "minimum": 0, "maximum": 4},
+        "ordinary_urgency": {"type": ["integer", "null"], "minimum": 0, "maximum": 4},
+        "perceived_value": {"type": "integer", "minimum": 0, "maximum": 4},
+        "price_comparison": {"type": "integer", "minimum": 0, "maximum": 4},
+        "owned_item_effect": {"type": "integer", "minimum": 0, "maximum": 4}
+      }
+    },
+    "componentWeights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "urgency", "perceived_value", "price_comparison", "owned_item_effect"],
+      "properties": {
+        "date": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "urgency": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "perceived_value": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "price_comparison": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "owned_item_effect": {"type": "integer", "minimum": 0, "maximum": 10000}
+      }
+    },
+    "componentContributions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "urgency", "perceived_value", "price_comparison", "owned_item_effect"],
+      "properties": {
+        "date": {"type": "integer", "minimum": 0, "maximum": 40000},
+        "urgency": {"type": "integer", "minimum": 0, "maximum": 40000},
+        "perceived_value": {"type": "integer", "minimum": 0, "maximum": 40000},
+        "price_comparison": {"type": "integer", "minimum": 0, "maximum": 40000},
+        "owned_item_effect": {"type": "integer", "minimum": 0, "maximum": 40000}
+      }
+    },
+    "scoreBand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minimum", "maximum"],
+      "properties": {
+        "minimum": {"type": "integer", "minimum": 100, "maximum": 1000},
+        "maximum": {"type": "integer", "minimum": 100, "maximum": 1000}
+      }
+    },
+    "diagnosticRanking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["global_rank", "score_tie_size", "presentation_order", "id_tie_break_used"],
+      "properties": {
+        "global_rank": {"$ref": "#/$defs/positiveSafeInteger"},
+        "score_tie_size": {"$ref": "#/$defs/positiveSafeInteger"},
+        "presentation_order": {"$ref": "#/$defs/positiveSafeInteger"},
+        "id_tie_break_used": {"type": "boolean"}
+      }
+    },
+    "diagnosticItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidate_id",
+        "age_days",
+        "date_tier_id",
+        "triggered_date_boundary_days",
+        "input_values",
+        "factor_points",
+        "component_weights_bp",
+        "component_contribution_numerators",
+        "formula_path",
+        "priority_band",
+        "weighted_factor",
+        "score_band_unscaled",
+        "unrounded_score_unscaled",
+        "method_score",
+        "triggered_rule_ids",
+        "resolved_owned_item_ids",
+        "ranking",
+        "justification_adjustment_applied",
+        "bounds_guard_fired"
+      ],
+      "properties": {
+        "candidate_id": {"$ref": "#/$defs/identifier"},
+        "age_days": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "date_tier_id": {"enum": ["new", "week", "month", "eight_months"]},
+        "triggered_date_boundary_days": {"type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991},
+        "input_values": {"$ref": "#/$defs/inputValues"},
+        "factor_points": {"$ref": "#/$defs/factorPoints"},
+        "component_weights_bp": {"$ref": "#/$defs/componentWeights"},
+        "component_contribution_numerators": {"$ref": "#/$defs/componentContributions"},
+        "formula_path": {"enum": ["ordinary", "urgent"]},
+        "priority_band": {"enum": ["ordinary", "urgent"]},
+        "weighted_factor": {"$ref": "#/$defs/weightedFactor"},
+        "score_band_unscaled": {"$ref": "#/$defs/scoreBand"},
+        "unrounded_score_unscaled": {"$ref": "#/$defs/unroundedScore"},
+        "method_score": {"$ref": "#/$defs/fixedPoint"},
+        "triggered_rule_ids": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "resolved_owned_item_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "ranking": {"$ref": "#/$defs/diagnosticRanking"},
+        "justification_adjustment_applied": {"const": false},
+        "bounds_guard_fired": {"const": false}
+      }
+    },
+    "evaluationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_type", "schema_version", "status", "calculation", "diagnostics", "snapshot", "integrity"],
+      "properties": {
+        "document_type": {"const": "purchase_priority.evaluation_result"},
+        "schema_version": {"const": 1},
+        "status": {"const": "ok"},
+        "calculation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["collection_size", "items"],
+          "properties": {
+            "collection_size": {"$ref": "#/$defs/positiveSafeInteger"},
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"$ref": "#/$defs/calculationItem"}
+            }
+          }
+        },
+        "diagnostics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["items"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"$ref": "#/$defs/diagnosticItem"}
+            }
+          }
+        },
+        "snapshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["request"],
+          "properties": {
+            "request": {"$ref": "evaluation-request.schema.json"}
+          }
+        },
+        "integrity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rules_sha256", "request_sha256", "calculation_sha256", "diagnostics_sha256"],
+          "properties": {
+            "rules_sha256": {"$ref": "#/$defs/sha256"},
+            "request_sha256": {"$ref": "#/$defs/sha256"},
+            "calculation_sha256": {"$ref": "#/$defs/sha256"},
+            "diagnostics_sha256": {"$ref": "#/$defs/sha256"}
+          }
+        }
+      }
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "validationError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "path", "message"],
+      "properties": {
+        "code": {
+          "enum": [
+            "INVALID_JSON",
+            "DUPLICATE_OBJECT_KEY",
+            "UNSUPPORTED_SCHEMA_VERSION",
+            "UNKNOWN_FIELD",
+            "MISSING_REQUIRED_FIELD",
+            "TYPE_MISMATCH",
+            "INVALID_FORMAT",
+            "OUT_OF_RANGE",
+            "UNKNOWN_ENUM_VALUE",
+            "DUPLICATE_ID",
+            "DUPLICATE_REFERENCE",
+            "DANGLING_OWNED_ITEM_REFERENCE",
+            "INCONSISTENT_OWNED_ITEM_EFFECT",
+            "DATE_ORDER_INVALID",
+            "INVALID_RULE_SET",
+            "RULE_WEIGHT_SUM_INVALID",
+            "RULE_CONFLICT"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(?:|(?:/(?:[^~/]|~[01])*)+)$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "validationFailure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_type", "schema_version", "status", "errors"],
+      "properties": {
+        "document_type": {"const": "purchase_priority.validation_failure"},
+        "schema_version": {"const": 1},
+        "status": {"const": "invalid"},
+        "errors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/validationError"}
+        }
+      }
+    }
+  },
+  "$comment": "Cross-array equality, ordering, rank, diagnostic, snapshot, and hash invariants are enforced by the evaluator and fixture tests."
+}
