@@ -41,6 +41,8 @@ If information is missing, score using available information and flag the uncert
 
 ---
 
+If you do not already have the context, read through the ENGINEER_L*... files (top level of the repo) and collect the definitions into your context. This will allow you to make better judgement of the following.
+
 # Scoring Rules
 
 Score each factor independently.
