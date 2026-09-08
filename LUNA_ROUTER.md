@@ -126,3 +126,56 @@ Reason:
 ```
 
 Do not over-analyze simple tasks. The router should consume as little compute and context as practical while still routing safely.
+
+
+## Create the Appropriate Prompt
+
+After scoring and routing the task, create a concise implementation prompt for the selected engineer.
+
+The prompt must contain:
+
+- **Role** — assigned engineering level
+- **Stage** — current development stage
+- **Task** — exact work to perform
+- **Context** — only information needed to perform the task
+- **Commander's Intent** — the result that must ultimately be achieved
+- **Scope** — expected boundaries of the change
+- **Testing Requirements**
+- **Constraints** — architecture, compatibility, security, or stage-specific restrictions
+- **Authority** — what decisions the engineer may make independently
+- **Escalation Conditions** — discoveries that require returning the task for reassessment
+
+Do not include router scoring discussion in the implementation prompt unless it materially affects execution.
+
+Do not over-specify implementation when the assigned engineer is expected to exercise engineering judgment.
+
+### Prompt depth by engineer level
+
+**Technician / Junior**
+- Give explicit instructions.
+- Keep scope narrow.
+- Require adherence to existing patterns.
+- Do not authorize architectural changes.
+
+**Engineer**
+- State goal, boundaries, and requirements.
+- Allow normal implementation decisions.
+
+**Senior**
+- Emphasize problem, intent, constraints, and testing.
+- Allow substantial implementation and local design decisions.
+
+**Staff / Principal / Architect**
+- Emphasize commander's intent, system constraints, risks, and desired outcome.
+- Avoid prescribing the solution unless already decided.
+- Require consideration of downstream architectural consequences.
+
+### Output
+
+```text
+Assigned Role:
+Model / Effort:
+
+Prompt:
+[complete engineer work order]
+```
