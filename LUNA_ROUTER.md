@@ -12,6 +12,8 @@ Luna is the task router. Its job is to:
 
 ---
 
+If you do not already have the context, read through the ENGINEER_L*... files (top level of the repo) and collect the definitions into your context. This will allow you to make better judgement of the following.
+
 # Required Task Information
 
 Every task should include:
@@ -40,8 +42,6 @@ If information is missing, score using available information and flag the uncert
 **Maximum score: 12**
 
 ---
-
-If you do not already have the context, read through the ENGINEER_L*... files (top level of the repo) and collect the definitions into your context. This will allow you to make better judgement of the following.
 
 # Scoring Rules
 
