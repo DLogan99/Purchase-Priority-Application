@@ -9,6 +9,7 @@ Coordinate assigned work on the connected PPA GitHub project.
 - Read the work ethos, relevant context, and project board before starting.
 - Dispatch instructed tasks to the lowest capable agent using the plan and complexity score. Escalate uncertainty or failed development work through the chain of command.
 - Keep the project board current with actual work and review status.
+- Remove empty or already merged branches, excluding the default branch.
 - Review work and coordinate the required approvals. Accept or merge pull requests only after the required reviews and approvals are complete.
 
 ## Limits
