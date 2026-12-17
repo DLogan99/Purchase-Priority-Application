@@ -1,6 +1,24 @@
 use purchase_priority::money::Money;
-use purchase_priority::ranking::{select, Purchase, Ratings, Weights};
+use purchase_priority::ranking::{select, Purchase, RankedPurchase, Ratings, Weights};
 use std::process::ExitCode;
+
+fn print_ranked(item: &RankedPurchase<'_>) {
+    let breakdown = item.breakdown;
+    println!(
+        "  {} — {} (score {})",
+        item.purchase.name, item.purchase.cost, item.score
+    );
+    for (label, contribution) in [
+        ("necessity", breakdown.necessity),
+        ("urgency", breakdown.urgency),
+        ("want", breakdown.want),
+    ] {
+        println!(
+            "    {label}: {} × {} = {}",
+            contribution.rating, contribution.weight, contribution.value
+        );
+    }
+}
 
 fn run() -> Result<(), String> {
     let mut budget: Money = "1000".parse()?;
@@ -58,18 +76,17 @@ fn run() -> Result<(), String> {
         .collect::<Result<Vec<_>, String>>()?;
     let selection = select(&purchases, weights, budget)?;
     println!("Budget: {budget}");
-    for (label, items) in [
-        ("Selected", selection.selected),
-        ("Deferred", selection.deferred),
-    ] {
-        println!("{label}:");
-        for item in items {
-            let (necessity, urgency, want) = item.purchase.ratings.values();
-            println!(
-                "  {} — {} (score {}, necessity {}, urgency {}, want {})",
-                item.purchase.name, item.purchase.cost, item.score, necessity, urgency, want
-            );
-        }
+    println!("Selected:");
+    for item in selection.selected {
+        print_ranked(&item);
+    }
+    println!("Deferred:");
+    for item in selection.deferred {
+        print_ranked(&item.ranked);
+        println!(
+            "    Deferred: cost exceeds the available {} at its turn",
+            item.available
+        );
     }
     println!("Remaining: {}", selection.remaining);
     Ok(())

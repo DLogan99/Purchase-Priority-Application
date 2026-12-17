@@ -44,10 +44,12 @@ impl Weights {
         })
     }
 
-    fn score(self, ratings: Ratings) -> u64 {
-        u64::from(self.necessity) * u64::from(ratings.necessity)
-            + u64::from(self.urgency) * u64::from(ratings.urgency)
-            + u64::from(self.want) * u64::from(ratings.want)
+    fn explain(self, ratings: Ratings) -> ScoreBreakdown {
+        ScoreBreakdown {
+            necessity: Contribution::new(ratings.necessity, self.necessity),
+            urgency: Contribution::new(ratings.urgency, self.urgency),
+            want: Contribution::new(ratings.want, self.want),
+        }
     }
 }
 
@@ -69,10 +71,42 @@ pub struct Purchase {
     pub ratings: Ratings,
 }
 
+/// One rating's contribution to the weighted score.
+#[derive(Clone, Copy, Debug)]
+pub struct Contribution {
+    pub rating: u8,
+    pub weight: u32,
+    pub value: u64,
+}
+
+impl Contribution {
+    fn new(rating: u8, weight: u32) -> Self {
+        Self {
+            rating,
+            weight,
+            value: u64::from(rating) * u64::from(weight),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ScoreBreakdown {
+    pub necessity: Contribution,
+    pub urgency: Contribution,
+    pub want: Contribution,
+}
+
+impl ScoreBreakdown {
+    pub fn total(self) -> u64 {
+        self.necessity.value + self.urgency.value + self.want.value
+    }
+}
+
 #[derive(Debug)]
 pub struct RankedPurchase<'a> {
     pub purchase: &'a Purchase,
     pub score: u64,
+    pub breakdown: ScoreBreakdown,
 }
 
 /// Higher scores rank first. Equal scores are ordered by ascending unique ID.
@@ -83,9 +117,11 @@ pub fn rank(purchases: &[Purchase], weights: Weights) -> Result<Vec<RankedPurcha
         if !ids.insert(purchase.id) {
             return Err(format!("duplicate purchase ID {}", purchase.id));
         }
+        let breakdown = weights.explain(purchase.ratings);
         ranked.push(RankedPurchase {
             purchase,
-            score: weights.score(purchase.ratings),
+            score: breakdown.total(),
+            breakdown,
         });
     }
     ranked.sort_by(|left, right| {
@@ -97,10 +133,17 @@ pub fn rank(purchases: &[Purchase], weights: Weights) -> Result<Vec<RankedPurcha
     Ok(ranked)
 }
 
+/// A purchase deferred because its cost exceeded the available balance.
+#[derive(Debug)]
+pub struct DeferredPurchase<'a> {
+    pub ranked: RankedPurchase<'a>,
+    pub available: Money,
+}
+
 #[derive(Debug)]
 pub struct Selection<'a> {
     pub selected: Vec<RankedPurchase<'a>>,
-    pub deferred: Vec<RankedPurchase<'a>>,
+    pub deferred: Vec<DeferredPurchase<'a>>,
     pub remaining: Money,
 }
 
@@ -121,7 +164,10 @@ pub fn select(
             selection.remaining = remaining;
             selection.selected.push(ranked);
         } else {
-            selection.deferred.push(ranked);
+            selection.deferred.push(DeferredPurchase {
+                ranked,
+                available: selection.remaining,
+            });
         }
     }
     Ok(selection)

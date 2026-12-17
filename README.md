@@ -22,9 +22,9 @@ The domain library is independent of the CLI so a future GUI or calculation modu
 
 ## Method
 
-Each rating ranges from 0 to 5. The score is the sum of each rating multiplied by its weight. Defaults are 50 for necessity, 30 for urgency and 20 for want. Higher scores rank first, with lower purchase ID breaking ties. IDs must be unique.
+Each rating ranges from 0 to 5. The score is the sum of each rating multiplied by its weight. Defaults are 50 for necessity, 30 for urgency and 20 for want. Higher scores rank first, with lower purchase ID breaking ties. The CLI displays each rating, weight and contribution so the total can be reproduced. IDs must be unique.
 
-Selection walks the ranked list, taking each affordable item and deferring items that do not fit. This greedy method is easy to explain but does not guarantee the best combination. It does not model dependencies, recurring costs, mandatory items or reserves. The example ratings and weights are starting assumptions, not validated financial advice.
+Selection walks the ranked list, taking each affordable item and deferring items that do not fit. Each deferral reports the balance available when the item was considered. This greedy method is easy to explain but does not guarantee the best combination. It does not model dependencies, recurring costs, mandatory items or reserves. The example ratings and weights are starting assumptions, not validated financial advice.
 
 ## Development
 
