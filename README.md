@@ -16,6 +16,23 @@ Supply purchases by repeating `--purchase ID NAME COST NECESSITY URGENCY WANT`:
 cargo run --locked -- --budget 1000 --purchase 1 "Repair" 600 5 5 1 --purchase 2 "Groceries" 180 5 4 1
 ```
 
+Example output
+
+```text
+Budget: $1000.00
+Selected:
+  Repair — $600.00 (score 420)
+    necessity: 5 × 50 = 250
+    urgency: 5 × 30 = 150
+    want: 1 × 20 = 20
+  Groceries — $180.00 (score 390)
+    necessity: 5 × 50 = 250
+    urgency: 4 × 30 = 120
+    want: 1 × 20 = 20
+Deferred:
+Remaining: $220.00
+```
+
 IDs must be unique nonnegative integers. Quote names containing spaces. Ratings must be integers from 0 to 5. With no purchases supplied, the CLI uses the examples.
 
 Use `cargo run --locked -- --help` for options. Dollar amounts accept up to two decimal places. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight.
