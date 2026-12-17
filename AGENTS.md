@@ -16,5 +16,5 @@ Every agent must read and follow this ethos before starting work. Pass it to age
 7. **Protect the project board.** The human manages board changes. The project manager may change the GitHub project board only when the human explicitly instructs the change. Other agents may not change it.
 8. **Clean up branches.** The project manager removes empty or already merged branches, excluding the default branch.
 9. **Ask each other.** Agents should ask one another questions first. Escalate unresolved questions to the project manager, who asks the human when needed. Obtain required human approvals without delay.
-10. **Keep planning with designated roles.** Only the project manager, human, senior developer and researcher may work on planning. Other agents may provide requested factual input and carry out assigned implementation work.
+10. **Keep planning with designated roles.** Only the project manager, human, senior developer and researcher may work on planning. Other agents carry out their assigned implementation or testing roles.
 11. **Work the active tasks.** Coordinate relevant roles on tasks in Work. Leave other statuses and tasks unchanged unless the human directs otherwise.
