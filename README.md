@@ -1,6 +1,6 @@
 # Purchase Priority Application
 
-A small Rust application for ranking purchases and selecting items within a budget. The initial interface uses illustrative, in-memory purchases.
+A small Rust application for ranking purchases and selecting items within a budget. The CLI accepts purchases or uses illustrative, in-memory examples.
 
 ## Run
 
@@ -10,13 +10,21 @@ Install Rust with the toolchain specified in `rust-toolchain.toml`, then run
 cargo run --locked -- --budget 1000 --weights 50,30,20
 ```
 
+Supply purchases by repeating `--purchase ID NAME COST NECESSITY URGENCY WANT`:
+
+```sh
+cargo run --locked -- --budget 1000 --purchase 1 "Repair" 600 5 5 1 --purchase 2 "Groceries" 180 5 4 1
+```
+
+IDs must be unique nonnegative integers. Quote names containing spaces. Ratings must be integers from 0 to 5. With no purchases supplied, the CLI uses the examples.
+
 Use `cargo run --locked -- --help` for options. Dollar amounts accept up to two decimal places. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight.
 
 ## Structure
 
 - `src/money.rs` stores nonnegative USD cents as integers and checks parsing and subtraction.
 - `src/ranking.rs` holds validated ratings, configurable weights, ranking and selection.
-- `src/main.rs` supplies example data and displays the result.
+- `src/main.rs` parses purchase arguments and displays the result.
 
 The domain library is independent of the CLI so a future GUI or calculation module can reuse it. There are no external crates, persistence, GUI or simulations yet.
 

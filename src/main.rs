@@ -20,14 +20,42 @@ fn print_ranked(item: &RankedPurchase<'_>) {
     }
 }
 
+fn parse_purchase(args: &mut impl Iterator<Item = String>) -> Result<Purchase, String> {
+    let mut next = |field: &str| {
+        args.next()
+            .ok_or_else(|| format!("--purchase requires {field}"))
+    };
+    let id = next("ID")?
+        .parse::<u32>()
+        .map_err(|_| "purchase ID must be a nonnegative integer")?;
+    let name = next("NAME")?;
+    if name.trim().is_empty() {
+        return Err("purchase name must not be empty".into());
+    }
+    let cost = next("COST")?.parse()?;
+    let mut rating = |field: &str| {
+        next(field)?
+            .parse::<u8>()
+            .map_err(|_| format!("{field} must be an integer from 0 to 5"))
+    };
+    let ratings = Ratings::new(rating("NECESSITY")?, rating("URGENCY")?, rating("WANT")?)?;
+    Ok(Purchase {
+        id,
+        name,
+        cost,
+        ratings,
+    })
+}
+
 fn run() -> Result<(), String> {
     let mut budget: Money = "1000".parse()?;
     let mut weights = Weights::default();
+    let mut purchases = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" => {
-                println!("Usage: purchase-priority [--budget DOLLARS] [--weights NECESSITY,URGENCY,WANT]");
+                println!("Usage: purchase-priority [--budget DOLLARS] [--weights NECESSITY,URGENCY,WANT] [--purchase ID NAME COST NECESSITY URGENCY WANT]...");
                 return Ok(());
             }
             "--budget" => {
@@ -36,6 +64,7 @@ fn run() -> Result<(), String> {
                     .ok_or("--budget requires a dollar amount")?
                     .parse()?;
             }
+            "--purchase" => purchases.push(parse_purchase(&mut args)?),
             "--weights" => {
                 let value = args.next().ok_or("--weights requires three integers")?;
                 let parts: Vec<&str> = value.split(',').collect();
@@ -56,24 +85,27 @@ fn run() -> Result<(), String> {
         }
     }
 
-    // Example data only. Ratings are illustrative and can be supplied by a future interface.
-    let examples = [
-        (1, "Repair", "600", 5, 5, 1),
-        (2, "Groceries", "180", 5, 4, 1),
-        (3, "Utilities", "150", 5, 5, 0),
-        (4, "Optional equipment", "2570", 1, 1, 5),
-    ];
-    let purchases = examples
-        .iter()
-        .map(|&(id, name, cost, necessity, urgency, want)| {
-            Ok(Purchase {
-                id,
-                name: name.into(),
-                cost: cost.parse()?,
-                ratings: Ratings::new(necessity, urgency, want)?,
+    let purchases = if purchases.is_empty() {
+        let examples = [
+            (1, "Repair", "600", 5, 5, 1),
+            (2, "Groceries", "180", 5, 4, 1),
+            (3, "Utilities", "150", 5, 5, 0),
+            (4, "Optional equipment", "2570", 1, 1, 5),
+        ];
+        examples
+            .iter()
+            .map(|&(id, name, cost, necessity, urgency, want)| {
+                Ok(Purchase {
+                    id,
+                    name: name.into(),
+                    cost: cost.parse()?,
+                    ratings: Ratings::new(necessity, urgency, want)?,
+                })
             })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, String>>()?
+    } else {
+        purchases
+    };
     let selection = select(&purchases, weights, budget)?;
     println!("Budget: {budget}");
     println!("Selected:");
