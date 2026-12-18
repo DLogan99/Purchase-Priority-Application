@@ -1,4 +1,6 @@
 use purchase_priority::ranking::{rank, Purchase, RankedPurchase, Ratings, Weights};
+use purchase_priority::timing::{Date, Price, PurchaseTiming};
+use std::collections::HashMap;
 use std::process::ExitCode;
 
 fn print_ranked(item: &RankedPurchase<'_>) {
@@ -14,16 +16,62 @@ fn print_ranked(item: &RankedPurchase<'_>) {
             contribution.rating, contribution.weight, contribution.value
         );
     }
+    if let Some(adjustment) = item.date_adjustment {
+        println!(
+            "    date: {} days available / {} lead days, penalty {} (base {}, minimum 0)",
+            adjustment.days_available,
+            adjustment.lead_days,
+            adjustment.penalty,
+            breakdown.total()
+        );
+    }
+}
+
+fn parse_timing(args: &mut impl Iterator<Item = String>) -> Result<(u32, PurchaseTiming), String> {
+    let mut next = |field: &str| {
+        args.next()
+            .ok_or_else(|| format!("--timing requires {field}"))
+    };
+    let id = next("ID")?
+        .parse::<u32>()
+        .map_err(|_| "invalid timing ID")?;
+    let price = next("USD")?.parse::<Price>()?;
+    let date = next("YYYY-MM-DD")?.parse::<Date>()?;
+    Ok((id, PurchaseTiming { price, date }))
+}
+
+fn attach_timings(
+    purchases: &mut [Purchase],
+    mut timings: HashMap<u32, PurchaseTiming>,
+) -> Result<(), String> {
+    for purchase in purchases {
+        purchase.timing = timings.remove(&purchase.id);
+    }
+    if let Some(id) = timings.keys().min() {
+        return Err(format!("timing refers to unknown purchase ID {id}"));
+    }
+    Ok(())
 }
 
 fn run() -> Result<(), String> {
     let mut weights = Weights::default();
+    let mut as_of: Option<Date> = None;
+    let mut timings = HashMap::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" => {
-                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT]");
+                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT] [--as-of YYYY-MM-DD] [--timing ID USD YYYY-MM-DD]...");
                 return Ok(());
+            }
+            "--as-of" => {
+                as_of = Some(args.next().ok_or("--as-of requires YYYY-MM-DD")?.parse()?);
+            }
+            "--timing" => {
+                let (id, timing) = parse_timing(&mut args)?;
+                if timings.insert(id, timing).is_some() {
+                    return Err(format!("duplicate timing for purchase ID {id}"));
+                }
             }
             "--weights" => {
                 let value = args.next().ok_or("--weights requires three integers")?;
@@ -51,18 +99,24 @@ fn run() -> Result<(), String> {
         (3, "C", 4, 3, 2),
         (4, "D", 2, 2, 1),
     ];
-    let purchases = examples
+    let mut purchases = examples
         .iter()
         .map(|&(id, name, necessity, urgency, want)| {
             Ok(Purchase {
                 id,
                 name: name.into(),
                 ratings: Ratings::new(necessity, urgency, want)?,
+                timing: None,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
+    attach_timings(&mut purchases, timings)?;
+    let as_of = match as_of {
+        Some(date) => date,
+        None => Date::today_utc()?,
+    };
     println!("Ranked purchases:");
-    for item in rank(&purchases, weights)? {
+    for item in rank(&purchases, weights, as_of)? {
         print_ranked(&item);
     }
     Ok(())

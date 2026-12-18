@@ -1,3 +1,4 @@
+use crate::timing::{Date, DateAdjustment, PurchaseTiming};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +44,10 @@ impl Weights {
         })
     }
 
+    fn max_score(self) -> u64 {
+        5 * (u64::from(self.necessity) + u64::from(self.urgency) + u64::from(self.want))
+    }
+
     fn explain(self, ratings: Ratings) -> ScoreBreakdown {
         ScoreBreakdown {
             necessity: Contribution::new(ratings.necessity, self.necessity),
@@ -67,6 +72,7 @@ pub struct Purchase {
     pub id: u32,
     pub name: String,
     pub ratings: Ratings,
+    pub timing: Option<PurchaseTiming>,
 }
 
 /// One rating's contribution to the weighted score.
@@ -105,10 +111,15 @@ pub struct RankedPurchase<'a> {
     pub purchase: &'a Purchase,
     pub score: u64,
     pub breakdown: ScoreBreakdown,
+    pub date_adjustment: Option<DateAdjustment>,
 }
 
 /// Higher scores rank first. Equal scores are ordered by ascending unique ID.
-pub fn rank(purchases: &[Purchase], weights: Weights) -> Result<Vec<RankedPurchase<'_>>, String> {
+pub fn rank(
+    purchases: &[Purchase],
+    weights: Weights,
+    as_of: Date,
+) -> Result<Vec<RankedPurchase<'_>>, String> {
     let mut ids = HashSet::new();
     let mut ranked = Vec::with_capacity(purchases.len());
     for purchase in purchases {
@@ -116,10 +127,15 @@ pub fn rank(purchases: &[Purchase], weights: Weights) -> Result<Vec<RankedPurcha
             return Err(format!("duplicate purchase ID {}", purchase.id));
         }
         let breakdown = weights.explain(purchase.ratings);
+        let date_adjustment = purchase
+            .timing
+            .map(|timing| timing.adjustment(as_of, weights.max_score()));
+        let penalty = date_adjustment.map_or(0, |adjustment| adjustment.penalty);
         ranked.push(RankedPurchase {
             purchase,
-            score: breakdown.total(),
+            score: breakdown.total().saturating_sub(penalty),
             breakdown,
+            date_adjustment,
         });
     }
     ranked.sort_by(|left, right| {

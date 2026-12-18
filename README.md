@@ -8,22 +8,33 @@ Install Rust with the toolchain specified in `rust-toolchain.toml`, then run
 
 ```sh
 cargo run --locked -- --weights 50,30,20
+cargo run --locked -- --as-of 2027-01-01 --timing 2 10000 2027-01-11
 ```
 
-Use `cargo run --locked -- --help` for options. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight.
+Use `cargo run --locked -- --help` for options. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight. `--timing ID USD YYYY-MM-DD` supplies a purchase price and intended date. Repeat it for multiple purchases. Prices accept up to two decimal places. Dates use the Gregorian calendar. `--as-of` sets the reference date for reproducible results and defaults to today in UTC.
 
 ## Structure
 
-- `src/ranking.rs` holds validated ratings, configurable weights and deterministic ranking.
+- `src/ranking.rs` holds validated ratings, weights and deterministic ranking.
+- `src/timing.rs` validates dates and prices and calculates date penalties.
 - `src/main.rs` displays the example results.
-
-The domain library is independent of the CLI. There are no external crates, persistence, GUI or simulations.
 
 ## Method
 
-Each rating ranges from 0 to 5. The score is the sum of each rating multiplied by its weight. Defaults are 50 for necessity, 30 for urgency and 20 for want. Higher scores rank first, with lower purchase ID breaking ties. The CLI displays each rating, weight and contribution so the total can be reproduced. IDs must be unique. The weights are provisional.
+Each rating ranges from 0 to 5. The base score is the sum of each rating multiplied by its weight. Defaults are 50 for necessity, 30 for urgency and 20 for want.
 
-Budget selection is outside the current MVP scope.
+The optional date adjustment uses price only to choose a lead time. Prices up to $10, $100 and $1,000 use 7, 14 and 30 days respectively. Higher prices use 90 days. The number of calendar days from the reference date to the purchase date is clamped to zero for past dates.
+
+| Available share of lead time | Penalty as share of maximum score |
+|---|---:|
+| Under 25% | 20% |
+| 25% to under 50% | 12% |
+| 50% to under 100% | 5% |
+| 100% or more | 0% |
+
+The maximum score is five times the sum of the weights. Penalties are rounded down to whole points, and the adjusted score cannot fall below zero. Without timing information, the base score is unchanged. Higher adjusted scores rank first, with lower purchase ID breaking ties. The CLI displays rating contributions and the date penalty.
+
+These weights and horizons are provisional. Budget selection is outside the current MVP scope.
 
 ## Development
 
