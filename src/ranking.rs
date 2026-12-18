@@ -1,4 +1,3 @@
-use crate::money::Money;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug)]
@@ -67,7 +66,6 @@ impl Default for Weights {
 pub struct Purchase {
     pub id: u32,
     pub name: String,
-    pub cost: Money,
     pub ratings: Ratings,
 }
 
@@ -131,44 +129,4 @@ pub fn rank(purchases: &[Purchase], weights: Weights) -> Result<Vec<RankedPurcha
             .then_with(|| left.purchase.id.cmp(&right.purchase.id))
     });
     Ok(ranked)
-}
-
-/// A purchase deferred because its cost exceeded the available balance.
-#[derive(Debug)]
-pub struct DeferredPurchase<'a> {
-    pub ranked: RankedPurchase<'a>,
-    pub available: Money,
-}
-
-#[derive(Debug)]
-pub struct Selection<'a> {
-    pub selected: Vec<RankedPurchase<'a>>,
-    pub deferred: Vec<DeferredPurchase<'a>>,
-    pub remaining: Money,
-}
-
-/// Greedily select affordable purchases in rank order.
-/// This does not guarantee the highest total score across combinations.
-pub fn select(
-    purchases: &[Purchase],
-    weights: Weights,
-    budget: Money,
-) -> Result<Selection<'_>, String> {
-    let mut selection = Selection {
-        selected: Vec::new(),
-        deferred: Vec::new(),
-        remaining: budget,
-    };
-    for ranked in rank(purchases, weights)? {
-        if let Some(remaining) = selection.remaining.checked_sub(ranked.purchase.cost) {
-            selection.remaining = remaining;
-            selection.selected.push(ranked);
-        } else {
-            selection.deferred.push(DeferredPurchase {
-                ranked,
-                available: selection.remaining,
-            });
-        }
-    }
-    Ok(selection)
 }
