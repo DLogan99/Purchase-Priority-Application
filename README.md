@@ -17,7 +17,7 @@ Use `cargo run --locked -- --help` for options. Weights are nonnegative integers
 
 - `src/ranking.rs` holds validated ratings, weights and deterministic ranking.
 - `src/timing.rs` validates dates and prices and calculates date penalties.
-- `src/main.rs` displays the example results.
+- `src/main.rs` parses purchase arguments and displays results.
 
 ## Method
 

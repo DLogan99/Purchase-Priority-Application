@@ -53,7 +53,34 @@ fn attach_timings(
     Ok(())
 }
 
+fn parse_purchase(args: &mut impl Iterator<Item = String>) -> Result<Purchase, String> {
+    let mut next = |field: &str| {
+        args.next()
+            .ok_or_else(|| format!("--purchase requires {field}"))
+    };
+    let id = next("ID")?
+        .parse::<u32>()
+        .map_err(|_| "purchase ID must be a nonnegative integer")?;
+    let name = next("NAME")?;
+    if name.trim().is_empty() {
+        return Err("purchase name must not be empty".into());
+    }
+    let mut rating = |field: &str| {
+        next(field)?
+            .parse::<u8>()
+            .map_err(|_| format!("{field} must be an integer from 0 to 5"))
+    };
+    let ratings = Ratings::new(rating("NECESSITY")?, rating("URGENCY")?, rating("WANT")?)?;
+    Ok(Purchase {
+        id,
+        name,
+        ratings,
+        timing: None,
+    })
+}
+
 fn run() -> Result<(), String> {
+    let mut purchases = Vec::new();
     let mut weights = Weights::default();
     let mut as_of: Option<Date> = None;
     let mut timings = HashMap::new();
@@ -61,12 +88,13 @@ fn run() -> Result<(), String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" => {
-                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT] [--as-of YYYY-MM-DD] [--timing ID USD YYYY-MM-DD]...");
+                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT] [--as-of YYYY-MM-DD] [--purchase ID NAME NECESSITY URGENCY WANT]... [--timing ID USD YYYY-MM-DD]...");
                 return Ok(());
             }
             "--as-of" => {
                 as_of = Some(args.next().ok_or("--as-of requires YYYY-MM-DD")?.parse()?);
             }
+            "--purchase" => purchases.push(parse_purchase(&mut args)?),
             "--timing" => {
                 let (id, timing) = parse_timing(&mut args)?;
                 if timings.insert(id, timing).is_some() {
@@ -93,23 +121,27 @@ fn run() -> Result<(), String> {
         }
     }
 
-    let examples = [
-        (1, "A", 5, 5, 3),
-        (2, "B", 5, 4, 1),
-        (3, "C", 4, 3, 2),
-        (4, "D", 2, 2, 1),
-    ];
-    let mut purchases = examples
-        .iter()
-        .map(|&(id, name, necessity, urgency, want)| {
-            Ok(Purchase {
-                id,
-                name: name.into(),
-                ratings: Ratings::new(necessity, urgency, want)?,
-                timing: None,
+    let mut purchases = if purchases.is_empty() {
+        let examples = [
+            (1, "A", 5, 5, 3),
+            (2, "B", 5, 4, 1),
+            (3, "C", 4, 3, 2),
+            (4, "D", 2, 2, 1),
+        ];
+        examples
+            .iter()
+            .map(|&(id, name, necessity, urgency, want)| {
+                Ok(Purchase {
+                    id,
+                    name: name.into(),
+                    ratings: Ratings::new(necessity, urgency, want)?,
+                    timing: None,
+                })
             })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, String>>()?
+    } else {
+        purchases
+    };
     attach_timings(&mut purchases, timings)?;
     let as_of = match as_of {
         Some(date) => date,
