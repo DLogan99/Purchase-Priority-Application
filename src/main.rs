@@ -16,15 +16,38 @@ fn print_ranked(item: &RankedPurchase<'_>) {
     }
 }
 
+fn parse_purchase(args: &mut impl Iterator<Item = String>) -> Result<Purchase, String> {
+    let mut next = |field: &str| {
+        args.next()
+            .ok_or_else(|| format!("--purchase requires {field}"))
+    };
+    let id = next("ID")?
+        .parse::<u32>()
+        .map_err(|_| "purchase ID must be a nonnegative integer")?;
+    let name = next("NAME")?;
+    if name.trim().is_empty() {
+        return Err("purchase name must not be empty".into());
+    }
+    let mut rating = |field: &str| {
+        next(field)?
+            .parse::<u8>()
+            .map_err(|_| format!("{field} must be an integer from 0 to 5"))
+    };
+    let ratings = Ratings::new(rating("NECESSITY")?, rating("URGENCY")?, rating("WANT")?)?;
+    Ok(Purchase { id, name, ratings })
+}
+
 fn run() -> Result<(), String> {
+    let mut purchases = Vec::new();
     let mut weights = Weights::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" => {
-                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT]");
+                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT] [--purchase ID NAME NECESSITY URGENCY WANT]...");
                 return Ok(());
             }
+            "--purchase" => purchases.push(parse_purchase(&mut args)?),
             "--weights" => {
                 let value = args.next().ok_or("--weights requires three integers")?;
                 let parts: Vec<&str> = value.split(',').collect();
@@ -45,22 +68,26 @@ fn run() -> Result<(), String> {
         }
     }
 
-    let examples = [
-        (1, "A", 5, 5, 3),
-        (2, "B", 5, 4, 1),
-        (3, "C", 4, 3, 2),
-        (4, "D", 2, 2, 1),
-    ];
-    let purchases = examples
-        .iter()
-        .map(|&(id, name, necessity, urgency, want)| {
-            Ok(Purchase {
-                id,
-                name: name.into(),
-                ratings: Ratings::new(necessity, urgency, want)?,
+    let purchases = if purchases.is_empty() {
+        let examples = [
+            (1, "A", 5, 5, 3),
+            (2, "B", 5, 4, 1),
+            (3, "C", 4, 3, 2),
+            (4, "D", 2, 2, 1),
+        ];
+        examples
+            .iter()
+            .map(|&(id, name, necessity, urgency, want)| {
+                Ok(Purchase {
+                    id,
+                    name: name.into(),
+                    ratings: Ratings::new(necessity, urgency, want)?,
+                })
             })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, String>>()?
+    } else {
+        purchases
+    };
     println!("Ranked purchases:");
     for item in rank(&purchases, weights)? {
         print_ranked(&item);

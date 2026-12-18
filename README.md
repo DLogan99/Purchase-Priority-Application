@@ -17,6 +17,14 @@ Use `cargo run --locked -- --help` for options. Weights are nonnegative integers
 - `src/ranking.rs` holds validated ratings, configurable weights and deterministic ranking.
 - `src/main.rs` displays the example results.
 
+Supply purchases with repeated `--purchase ID NAME NECESSITY URGENCY WANT` arguments.
+
+```sh
+cargo run --locked -- --purchase 1 A 5 5 3 --purchase 2 B 5 4 1 --purchase 3 C 4 3 2 --purchase 4 D 2 2 1
+```
+
+The default scores are 460, 390, 330 and 180 respectively. Quote names containing spaces. Without purchase arguments the CLI uses illustrative examples.
+
 The domain library is independent of the CLI. There are no external crates, persistence, GUI or simulations.
 
 ## Method
