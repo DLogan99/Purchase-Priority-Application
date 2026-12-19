@@ -202,5 +202,4 @@ calculate.addEventListener("click", async () => {
   }
 });
 
-addPurchase({ name: "A", necessity: 5, urgency: 5, want: 3 });
-addPurchase({ name: "B", necessity: 5, urgency: 4, want: 1 });
+changed();
