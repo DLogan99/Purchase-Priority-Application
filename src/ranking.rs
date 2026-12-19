@@ -72,7 +72,7 @@ pub struct Purchase {
     pub id: u32,
     pub name: String,
     pub ratings: Ratings,
-    pub timing: Option<PurchaseTiming>,
+    pub timing: PurchaseTiming,
 }
 
 /// One rating's contribution to the weighted score.
@@ -111,7 +111,7 @@ pub struct RankedPurchase<'a> {
     pub purchase: &'a Purchase,
     pub score: u64,
     pub breakdown: ScoreBreakdown,
-    pub date_adjustment: Option<DateAdjustment>,
+    pub date_adjustment: DateAdjustment,
 }
 
 /// Higher scores rank first. Equal scores are ordered by ascending unique ID.
@@ -127,10 +127,8 @@ pub fn rank(
             return Err(format!("duplicate purchase ID {}", purchase.id));
         }
         let breakdown = weights.explain(purchase.ratings);
-        let date_adjustment = purchase
-            .timing
-            .map(|timing| timing.adjustment(as_of, weights.max_score()));
-        let penalty = date_adjustment.map_or(0, |adjustment| adjustment.penalty);
+        let date_adjustment = purchase.timing.adjustment(as_of, weights.max_score());
+        let penalty = date_adjustment.penalty;
         ranked.push(RankedPurchase {
             purchase,
             score: breakdown.total().saturating_sub(penalty),

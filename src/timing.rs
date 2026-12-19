@@ -74,7 +74,7 @@ impl FromStr for Date {
     }
 }
 
-/// Nonnegative USD cents, used only to choose a date horizon.
+/// Nonnegative USD cents, used only to choose an aging horizon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Price(u64);
 
@@ -125,36 +125,35 @@ impl Price {
 
 #[derive(Clone, Copy, Debug)]
 pub struct PurchaseTiming {
-    pub price: Price,
-    pub date: Date,
+    pub added: Date,
+    pub price: Option<Price>,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct DateAdjustment {
-    pub days_available: u32,
-    pub lead_days: u32,
+    pub age_days: u32,
+    pub horizon_days: u32,
     pub penalty: u64,
 }
 
 impl PurchaseTiming {
-    /// Penalize short preparation times relative to the price-based horizon.
+    /// Reduce the penalty as an item ages on the list.
     pub fn adjustment(self, as_of: Date, max_score: u64) -> DateAdjustment {
-        let days = as_of.days_until(self.date);
-        let lead = self.price.lead_days();
-        let percent = if days >= lead {
+        let days = self.added.days_until(as_of);
+        let horizon = self.price.map_or(30, Price::lead_days);
+        let percent = if days >= horizon {
             0
-        } else if days * 4 < lead {
+        } else if days * 4 < horizon {
             20
-        } else if days * 2 < lead {
+        } else if days * 2 < horizon {
             12
         } else {
             5
         };
-        // Scores derived from three u32 weights cannot overflow this calculation.
         let penalty = (u128::from(max_score) * percent / 100) as u64;
         DateAdjustment {
-            days_available: days,
-            lead_days: lead,
+            age_days: days,
+            horizon_days: horizon,
             penalty,
         }
     }

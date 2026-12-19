@@ -20,14 +20,14 @@ Install Rust with the toolchain specified in `rust-toolchain.toml`, then run
 
 ```sh
 cargo run --locked -- --weights 50,30,20
-cargo run --locked -- --as-of 2027-01-01 --timing 2 10000 2027-01-11
+cargo run --locked -- --as-of 2027-01-11 --added 2 2027-01-01 --price 2 10000
 ```
 
-Use `cargo run --locked -- --help` for options. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight. `--timing ID USD YYYY-MM-DD` supplies a purchase price and intended date. Repeat it for multiple purchases. Prices accept up to two decimal places. Dates use the Gregorian calendar. `--as-of` sets the reference date for reproducible results and defaults to today in UTC.
+Use `cargo run --locked -- --help` for options. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight. `--added ID YYYY-MM-DD` supplies the date an item entered the list. It defaults to the reference date, which is today in UTC unless specified with `--as-of`. Optional `--price ID USD` supplies a price. Repeat either option for multiple purchases. Prices accept up to two decimal places. Dates use the Gregorian calendar. `--as-of` sets the reference date for reproducible results and defaults to today in UTC.
 
 ## Local alpha interface
 
-Run `cargo run --locked --bin alpha` and open <http://127.0.0.1:3000>. Add, edit or remove purchases, adjust weights and the reference date, then calculate the ranking. Price and purchase date are optional together. Results show the base score, date penalty and adjusted score.
+Run `cargo run --locked --bin alpha` and open <http://127.0.0.1:3000>. Add, edit or remove purchases, adjust weights and the reference date, then calculate the ranking. The added date is recorded automatically when you add an item and remains unchanged when you edit it. Price is optional. Results show the base score, age penalty and adjusted score.
 
 The server listens on the loopback interface only. Set `PPA_PORT` to use another local port. Inputs remain in the page until refresh; the alpha does not save data or select purchases against a budget.
 
@@ -45,16 +45,16 @@ The server listens on the loopback interface only. Set `PPA_PORT` to use another
 
 Each rating ranges from 0 to 5. The base score is the sum of each rating multiplied by its weight. Defaults are 50 for necessity, 30 for urgency and 20 for want.
 
-The optional date adjustment uses price only to choose a lead time. Prices up to $10, $100 and $1,000 use 7, 14 and 30 days respectively. Higher prices use 90 days. The number of calendar days from the reference date to the purchase date is clamped to zero for past dates.
+The age adjustment uses calendar days from the added date to the reference date, clamped to zero for future added dates. Price selects an aging horizon. Prices up to $10, $100 and $1,000 use 7, 14 and 30 days respectively. Higher prices use 90 days. Without a price, the horizon is 30 days.
 
-| Available share of lead time | Penalty as share of maximum score |
+| Time on list as share of horizon | Penalty as share of maximum score |
 |---|---:|
 | Under 25% | 20% |
 | 25% to under 50% | 12% |
 | 50% to under 100% | 5% |
 | 100% or more | 0% |
 
-The maximum score is five times the sum of the weights. Penalties are rounded down to whole points, and the adjusted score cannot fall below zero. Without timing information, the base score is unchanged. Higher adjusted scores rank first, with lower purchase ID breaking ties. The CLI displays rating contributions and the date penalty.
+The maximum score is five times the sum of the weights. Penalties are rounded down to whole points, and the adjusted score cannot fall below zero. The penalty decreases as the item ages on the list. Higher adjusted scores rank first, with lower purchase ID breaking ties. The CLI displays rating contributions and the date penalty.
 
 These weights and horizons are provisional. Budget selection is outside the current MVP scope.
 

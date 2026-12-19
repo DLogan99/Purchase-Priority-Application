@@ -88,14 +88,14 @@ pub(super) fn calculate(body: &str) -> Result<String, String> {
             number(&take(&mut fields, &key("want"))?, "want rating")?,
         )?;
         let price = take(&mut fields, &key("price"))?;
-        let date = take(&mut fields, &key("date"))?;
-        let timing = match (price.is_empty(), date.is_empty()) {
-            (true, true) => None,
-            (false, false) => Some(PurchaseTiming {
-                price: price.parse()?,
-                date: date.parse()?,
-            }),
-            _ => return Err("Enter both a price and a date, or leave both blank".into()),
+        let added = take(&mut fields, &key("added"))?.parse::<Date>()?;
+        let timing = PurchaseTiming {
+            added,
+            price: if price.is_empty() {
+                None
+            } else {
+                Some(price.parse()?)
+            },
         };
         purchases.push(Purchase {
             id,
@@ -131,11 +131,10 @@ pub(super) fn calculate(body: &str) -> Result<String, String> {
                 contribution.value,
             );
         }
-        if let Some(timing) = item.date_adjustment {
-            field(&mut output, &key("penalty"), timing.penalty);
-            field(&mut output, &key("days"), timing.days_available);
-            field(&mut output, &key("lead"), timing.lead_days);
-        }
+        let timing = item.date_adjustment;
+        field(&mut output, &key("penalty"), timing.penalty);
+        field(&mut output, &key("age"), timing.age_days);
+        field(&mut output, &key("horizon"), timing.horizon_days);
     }
     Ok(output.join("&"))
 }

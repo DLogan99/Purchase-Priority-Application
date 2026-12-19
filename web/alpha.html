@@ -35,7 +35,6 @@
           <label>Urgency <input name="urgency" type="number" min="0" max="5" step="1" value="3" required></label>
           <label>Want <input name="want" type="number" min="0" max="5" step="1" value="3" required></label>
           <label>Price (USD) <input name="price" type="text" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" placeholder="Optional"></label>
-          <label>Purchase date <input name="date" type="date"></label>
           <button id="add" type="submit">Add</button>
         </div>
       </form>
@@ -46,14 +45,14 @@
         <h2 id="list-heading">Purchase register</h2>
         <button id="calculate" type="button">Calculate ranking</button>
       </div>
-      <p>Ratings 0–5. Enter price and date together or leave both blank.</p>
+      <p>Ratings 0–5. The added date is recorded automatically. Price is optional.</p>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th scope="col">ID</th><th scope="col">Name</th>
               <th scope="col">Nec.</th><th scope="col">Urg.</th><th scope="col">Want</th>
-              <th scope="col">Price</th><th scope="col">Date</th>
+              <th scope="col">Price</th><th scope="col">Added</th>
               <th scope="col">Rank</th><th scope="col">Base</th>
               <th scope="col">Penalty</th><th scope="col">Final</th>
               <th scope="col">Details</th><th scope="col">Action</th>

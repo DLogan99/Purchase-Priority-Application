@@ -6,19 +6,26 @@ const purchases = document.getElementById("purchases");
 const status = document.getElementById("status");
 const calculate = document.getElementById("calculate");
 const add = document.getElementById("add");
-const keys = ["name", "necessity", "urgency", "want", "price", "date"];
+const keys = ["name", "necessity", "urgency", "want", "price"];
 const labels = {
   name: "Name", necessity: "Necessity", urgency: "Urgency",
-  want: "Want", price: "Price", date: "Purchase date"
+  want: "Want", price: "Price"
 };
 let nextId = 1;
 let revision = 0;
 
-const today = new Date();
-document.getElementById("as_of").value = [
-  today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
-  String(today.getDate()).padStart(2, "0")
-].join("-");
+function localDate() {
+  const today = new Date();
+  return [
+    today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0")
+  ].join("-");
+}
+
+const referenceDate = document.getElementById("as_of");
+let customReferenceDate = false;
+referenceDate.value = localDate();
+referenceDate.addEventListener("input", () => { customReferenceDate = true; });
 
 function setStatus(message, error = false) {
   status.textContent = message;
@@ -47,6 +54,7 @@ function addPurchase(values) {
   const id = nextId++;
   const row = document.createElement("tr");
   row.dataset.id = String(id);
+  row.dataset.added = localDate();
   cell(row, String(id));
 
   for (const key of keys) {
@@ -63,8 +71,6 @@ function addPurchase(values) {
       input.type = "text";
       input.inputMode = "decimal";
       input.pattern = "[0-9]+([.][0-9]{1,2})?";
-    } else if (key === "date") {
-      input.type = "date";
     } else {
       input.type = "number";
       input.min = "0";
@@ -74,6 +80,8 @@ function addPurchase(values) {
     }
     td.append(input);
   }
+
+  cell(row, row.dataset.added);
 
   for (const key of ["rank", "base", "penalty", "score", "details"]) {
     cell(row, "—").dataset.result = key;
@@ -92,22 +100,11 @@ function addPurchase(values) {
   changed();
 }
 
-function checkPair(price, date) {
-  price.setCustomValidity("");
-  date.setCustomValidity("");
-  if (price.value.trim() && !date.value) {
-    date.setCustomValidity("Enter a purchase date with the price.");
-  } else if (date.value && !price.value.trim()) {
-    price.setCustomValidity("Enter a price with the purchase date.");
-  }
-}
-
 function checkName(input) {
   input.setCustomValidity(input.value.trim() ? "" : "Enter a purchase name.");
 }
 
 entry.addEventListener("input", () => {
-  checkPair(entry.elements.price, entry.elements.date);
   checkName(entry.elements.name);
 });
 entry.addEventListener("submit", event => {
@@ -116,7 +113,6 @@ entry.addEventListener("submit", event => {
   addPurchase(values);
   entry.reset();
   entry.elements.price.setCustomValidity("");
-  entry.elements.date.setCustomValidity("");
   entry.elements.name.setCustomValidity("");
   entry.elements.name.focus();
 });
@@ -126,16 +122,15 @@ settings.addEventListener("input", changed);
 purchases.addEventListener("input", event => {
   const row = event.target.closest("tr");
   if (!row) return;
-  checkPair(row.querySelector('[data-key="price"]'), row.querySelector('[data-key="date"]'));
   checkName(row.querySelector('[data-key="name"]'));
   changed();
 });
 
 calculate.addEventListener("click", async () => {
+  if (!customReferenceDate) referenceDate.value = localDate();
   if (!settings.reportValidity()) return;
   for (const row of purchases.children) {
     const inputs = [...row.querySelectorAll("[data-key]")];
-    checkPair(row.querySelector('[data-key="price"]'), row.querySelector('[data-key="date"]'));
     checkName(row.querySelector('[data-key="name"]'));
     for (const input of inputs) if (!input.reportValidity()) return;
   }
@@ -148,6 +143,7 @@ calculate.addEventListener("click", async () => {
   data.set("count", String(rows.length));
   rows.forEach((row, index) => {
     data.set("p" + index + "_id", row.dataset.id);
+    data.set("p" + index + "_added", row.dataset.added);
     for (const input of row.querySelectorAll("[data-key]")) {
       data.set("p" + index + "_" + input.dataset.key, input.value.trim());
     }
@@ -174,9 +170,7 @@ calculate.addEventListener("click", async () => {
       if (!row) throw new Error("Invalid result");
       const details = ["necessity_value", "urgency_value", "want_value"]
         .map(key => result.get(prefix + key) ?? "—").join(" / ");
-      const timing = ["days", "lead"]
-        .filter(key => result.has(prefix + key))
-        .map(key => key + " " + result.get(prefix + key)).join(", ");
+      const timing = result.get(prefix + "age") + " days / " + result.get(prefix + "horizon") + " day horizon";
       const base = result.get(prefix + "base");
       const penalty = result.get(prefix + "penalty");
       const floorNote = base !== null && penalty !== null && Number(penalty) > Number(base)

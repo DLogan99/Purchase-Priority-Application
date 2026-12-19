@@ -1,29 +1,29 @@
 # PPA alpha v1
 
 ## Scope
-The alpha provides a local browser interface for iterative purchase scoring. Users can edit purchases, ratings, weights, prices and intended dates, then inspect ranked scores and explanations. The CLI and Rust library remain available.
+The alpha provides a local browser interface for iterative purchase scoring. Users can edit purchases, ratings, weights and prices, then inspect ranked scores and explanations. The added date is captured automatically and is read-only. The CLI and Rust library remain available.
 
 Budget selection, persistent storage, simulations and external hosting are outside this release. Page inputs are lost on refresh.
 
 ## Scoring
 The base score is the sum of necessity, urgency and want ratings (0–5) multiplied by configurable weights, initially 50/30/20. Higher adjusted scores rank first. Equal scores sort by ascending purchase ID.
 
-An optional price and purchase date select a date penalty. Prices up to $10, $100 and $1,000 use 7, 14 and 30 days of lead time respectively. Higher prices use 90 days. The reference date defaults to today in UTC and can be supplied explicitly.
+The added date determines time on the list. The worksheet records the local calendar date when an item is added. The CLI defaults to the reference date and accepts an explicit added date. The reference date defaults to today in UTC. Price is optional and selects the aging horizon. Prices up to $10, $100 and $1,000 use 7, 14 and 30 days respectively. Higher prices use 90 days. Without a price, the horizon is 30 days.
 
-| Available share of lead time | Penalty as share of maximum score |
+| Time on list as share of horizon | Penalty as share of maximum score |
 |---|---:|
 | Under 25% | 20% |
 | 25% to under 50% | 12% |
 | 50% to under 100% | 5% |
 | 100% or more | 0% |
 
-The maximum is five times the sum of the weights. Penalties round down and scores cannot fall below zero. Past dates receive the maximum penalty. Without timing information the base score is unchanged.
+The maximum is five times the sum of the weights. Penalties round down and scores cannot fall below zero. Future added dates count as zero days on the list.
 
 ## Run locally
 From the repository root, run `cargo run --locked --bin alpha` and open http://127.0.0.1:3000. Set `PPA_PORT` to change the port. The service binds to loopback only.
 
 ## Verification and review
-The developer reported Rust 1.85 formatting and locked offline compilation. A local server smoke request produced the expected score. Browser inspection confirmed adding and removing rows, date-adjusted ranking, incomplete timing feedback and recovery. The senior and PM review the release candidate before human review of a merge into master.
+The developer reported Rust 1.85 formatting and locked offline compilation. A local server smoke request produced the expected score. Browser inspection previously confirmed worksheet entry and ranking. The date now records when an item is added. The senior and PM review the release candidate before human review of a merge into master.
 
 No automated tests were added or run. New tests require human approval under AGENTS.md. The local HTTP server is intended for individual alpha use and handles connections sequentially.
 
