@@ -2,6 +2,18 @@
 
 A small Rust application for calculating and explaining purchase priority scores.
 
+## Download for Linux
+
+Open [GitHub Releases](https://github.com/DLogan99/Purchase-Priority-Application/releases) and download `ppa-alpha-linux-x86_64.tar.gz` from the desired release. This build targets 64-bit x86 Linux with glibc.
+
+Extract the archive, then run `./ppa-alpha` from the extracted directory and open <http://127.0.0.1:3000>. No Rust installation is needed. The archive includes a short README. Releases also include `SHA256SUMS`.
+
+Builds for pull requests and pushes to `master` are available as temporary artifacts in the [Actions tab](https://github.com/DLogan99/Purchase-Priority-Application/actions/workflows/linux-release.yml).
+
+## Publish a release
+
+After merging the release workflow, push a version tag such as `v0.1.0-alpha.1` to the desired commit. GitHub Actions builds the Linux archive and attaches it to the GitHub Release. Tags containing a hyphen are published as prereleases. Re-running the workflow replaces the matching assets for that tag.
+
 ## Run
 
 Install Rust with the toolchain specified in `rust-toolchain.toml`, then run
