@@ -13,11 +13,19 @@ cargo run --locked -- --as-of 2027-01-01 --timing 2 10000 2027-01-11
 
 Use `cargo run --locked -- --help` for options. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight. `--timing ID USD YYYY-MM-DD` supplies a purchase price and intended date. Repeat it for multiple purchases. Prices accept up to two decimal places. Dates use the Gregorian calendar. `--as-of` sets the reference date for reproducible results and defaults to today in UTC.
 
+## Local alpha interface
+
+Run `cargo run --locked --bin alpha` and open <http://127.0.0.1:3000>. Add, edit or remove purchases, adjust weights and the reference date, then calculate the ranking. Price and purchase date are optional together. Results show the base score, date penalty and adjusted score.
+
+The server listens on the loopback interface only. Set `PPA_PORT` to use another local port. Inputs remain in the page until refresh; the alpha does not save data or select purchases against a budget.
+
 ## Structure
 
 - `src/ranking.rs` holds validated ratings, weights and deterministic ranking.
 - `src/timing.rs` validates dates and prices and calculates date penalties.
 - `src/main.rs` parses purchase arguments and displays results.
+- `src/bin/alpha.rs` serves the local interface and calls the same ranking library.
+- `web/alpha.html` contains the interface.
 
 ## Method
 
