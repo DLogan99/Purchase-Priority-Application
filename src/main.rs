@@ -1,51 +1,54 @@
-use purchase_priority::ranking::{rank, Purchase, RankedPurchase, Ratings, Weights};
+use purchase_priority::ranking::{rank, Evidence, Purchase, RankedPurchase, Ratings, Weights};
 use purchase_priority::timing::{Date, Price, PurchaseTiming};
 use std::collections::HashMap;
 use std::process::ExitCode;
 
 fn print_ranked(item: &RankedPurchase<'_>) {
-    let breakdown = item.breakdown;
-    println!("  {} (score {})", item.purchase.name, item.score);
-    for (label, contribution) in [
-        ("necessity", breakdown.necessity),
-        ("urgency", breakdown.urgency),
-        ("want", breakdown.want),
+    let label = if item.skipped {
+        "Skip: no need, want or delay consequence"
+    } else if item.review {
+        "Review: consequence conflicts with zero need and want"
+    } else {
+        "Recommended"
+    };
+    if item.skipped {
+        println!("  {} ({label})", item.purchase.name);
+    } else {
+        println!("  {} ({label}, score {})", item.purchase.name, item.score);
+    }
+    for (name, contribution) in [
+        ("necessity", item.breakdown.necessity),
+        ("urgency", item.breakdown.urgency),
+        ("want", item.breakdown.want),
     ] {
         println!(
-            "    {label}: {} × {} = {}",
+            "    {name}: {} × {} = {}",
             contribution.rating, contribution.weight, contribution.value
         );
     }
-    let adjustment = item.date_adjustment;
+    println!(
+        "    needed in: {} | delay consequence: {} | adequate alternative: {}",
+        item.days_until_needed
+            .map_or("no deadline".into(), |d| format!("{d} days")),
+        item.purchase.evidence.delay_consequence,
+        if item.purchase.evidence.adequate_alternative {
+            "yes"
+        } else {
+            "no"
+        }
+    );
     println!(
         "    age: {} days / {} day horizon, penalty {} (base {}, minimum 0)",
-        adjustment.age_days,
-        adjustment.horizon_days,
-        adjustment.penalty,
-        breakdown.total()
+        item.date_adjustment.age_days,
+        item.date_adjustment.horizon_days,
+        item.date_adjustment.penalty,
+        item.breakdown.total()
     );
-}
-
-fn attach_timings(
-    purchases: &mut [Purchase],
-    mut added: HashMap<u32, Date>,
-    mut prices: HashMap<u32, Price>,
-) -> Result<(), String> {
-    for purchase in purchases {
-        if let Some(date) = added.remove(&purchase.id) {
-            purchase.timing.added = date;
-        }
-        purchase.timing.price = prices.remove(&purchase.id);
-    }
-    if let Some(id) = added.keys().chain(prices.keys()).min() {
-        return Err(format!("timing refers to unknown purchase ID {id}"));
-    }
-    Ok(())
 }
 
 fn parse_purchase(
     args: &mut impl Iterator<Item = String>,
-    today: Date,
+    added: Date,
 ) -> Result<Purchase, String> {
     let mut next = |field: &str| {
         args.next()
@@ -53,24 +56,41 @@ fn parse_purchase(
     };
     let id = next("ID")?
         .parse::<u32>()
-        .map_err(|_| "purchase ID must be a nonnegative integer")?;
+        .map_err(|_| "invalid purchase ID")?;
     let name = next("NAME")?;
     if name.trim().is_empty() {
         return Err("purchase name must not be empty".into());
     }
-    let mut rating = |field: &str| {
-        next(field)?
-            .parse::<u8>()
-            .map_err(|_| format!("{field} must be an integer from 0 to 5"))
+    let necessity = next("NECESSITY")?
+        .parse::<u8>()
+        .map_err(|_| "invalid necessity")?;
+    let want = next("WANT")?.parse::<u8>().map_err(|_| "invalid want")?;
+    let days = next("DAYS|-")?;
+    let needed_in = if days == "-" {
+        None
+    } else {
+        Some(
+            days.parse::<u32>()
+                .map_err(|_| "invalid days until needed")?,
+        )
     };
-    let ratings = Ratings::new(rating("NECESSITY")?, rating("URGENCY")?, rating("WANT")?)?;
+    let consequence = next("CONSEQUENCE")?
+        .parse::<u8>()
+        .map_err(|_| "invalid consequence")?;
+    let alternative = match next("ALTERNATIVE yes|no")?.as_str() {
+        "yes" => true,
+        "no" => false,
+        _ => return Err("alternative must be yes or no".into()),
+    };
     Ok(Purchase {
         id,
         name,
-        ratings,
+        ratings: Ratings::new(necessity, want)?,
+        evidence: Evidence::new(consequence, alternative)?,
         timing: PurchaseTiming {
-            added: today,
+            added,
             price: None,
+            needed_in,
         },
     })
 }
@@ -79,19 +99,17 @@ fn run() -> Result<(), String> {
     let mut purchases = Vec::new();
     let mut weights = Weights::default();
     let mut as_of: Option<Date> = None;
+    let mut added = HashMap::<u32, Date>::new();
+    let mut prices = HashMap::<u32, Price>::new();
     let today = Date::today_utc()?;
-    let mut added = HashMap::new();
-    let mut prices = HashMap::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" => {
-                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT] [--as-of YYYY-MM-DD] [--purchase ID NAME NECESSITY URGENCY WANT]... [--added ID YYYY-MM-DD]... [--price ID USD]...");
+                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT] [--as-of YYYY-MM-DD] [--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE yes|no]... [--added ID YYYY-MM-DD]... [--price ID USD]...");
                 return Ok(());
             }
-            "--as-of" => {
-                as_of = Some(args.next().ok_or("--as-of requires YYYY-MM-DD")?.parse()?);
-            }
+            "--as-of" => as_of = Some(args.next().ok_or("--as-of requires YYYY-MM-DD")?.parse()?),
             "--purchase" => purchases.push(parse_purchase(&mut args, today)?),
             "--added" => {
                 let id = args
@@ -104,7 +122,7 @@ fn run() -> Result<(), String> {
                     .ok_or("--added requires YYYY-MM-DD")?
                     .parse::<Date>()?;
                 if added.insert(id, date).is_some() {
-                    return Err(format!("duplicate added date for purchase ID {id}"));
+                    return Err("duplicate added date".into());
                 }
             }
             "--price" => {
@@ -118,7 +136,7 @@ fn run() -> Result<(), String> {
                     .ok_or("--price requires USD")?
                     .parse::<Price>()?;
                 if prices.insert(id, price).is_some() {
-                    return Err(format!("duplicate price for purchase ID {id}"));
+                    return Err("duplicate price".into());
                 }
             }
             "--weights" => {
@@ -127,55 +145,34 @@ fn run() -> Result<(), String> {
                 if parts.len() != 3 {
                     return Err("--weights requires three comma-separated integers".into());
                 }
-                let parse_weight = |part: &str| {
-                    part.parse::<u32>()
-                        .map_err(|_| "invalid weight".to_string())
-                };
-                weights = Weights::new(
-                    parse_weight(parts[0])?,
-                    parse_weight(parts[1])?,
-                    parse_weight(parts[2])?,
-                )?;
+                let parse = |s: &str| s.parse::<u32>().map_err(|_| "invalid weight".to_string());
+                weights = Weights::new(parse(parts[0])?, parse(parts[1])?, parse(parts[2])?)?;
             }
             _ => return Err(format!("unknown argument: {arg}")),
         }
     }
-
-    let mut purchases = if purchases.is_empty() {
-        let examples = [
-            (1, "A", 5, 5, 3),
-            (2, "B", 5, 4, 1),
-            (3, "C", 4, 3, 2),
-            (4, "D", 2, 2, 1),
-        ];
-        examples
-            .iter()
-            .map(|&(id, name, necessity, urgency, want)| {
-                Ok(Purchase {
-                    id,
-                    name: name.into(),
-                    ratings: Ratings::new(necessity, urgency, want)?,
-                    timing: PurchaseTiming {
-                        added: today,
-                        price: None,
-                    },
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?
-    } else {
-        purchases
-    };
-    let as_of = match as_of {
-        Some(date) => date,
-        None => Date::today_utc()?,
-    };
+    let as_of = as_of.unwrap_or(today);
     for purchase in &mut purchases {
-        purchase.timing.added = as_of;
+        purchase.timing.added = added.remove(&purchase.id).unwrap_or(as_of);
+        purchase.timing.price = prices.remove(&purchase.id);
     }
-    attach_timings(&mut purchases, added, prices)?;
+    if !added.is_empty() || !prices.is_empty() {
+        return Err("added date or price refers to unknown purchase ID".into());
+    }
+    let ranked = rank(&purchases, weights, as_of)?;
     println!("Ranked purchases:");
-    for item in rank(&purchases, weights, as_of)? {
-        print_ranked(&item);
+    for item in &ranked {
+        if !item.skipped {
+            print_ranked(item);
+        }
+    }
+    if ranked.iter().any(|item| item.skipped) {
+        println!("Skipped purchases:");
+        for item in &ranked {
+            if item.skipped {
+                print_ranked(item);
+            }
+        }
     }
     Ok(())
 }
