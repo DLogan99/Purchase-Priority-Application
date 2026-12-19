@@ -32,3 +32,6 @@ No automated tests were added or run. New tests require human approval under AGE
 - [Alpha plan](https://github.com/DLogan99/Purchase-Priority-Application/issues/20)
 - [Interactive interface](https://github.com/DLogan99/Purchase-Priority-Application/issues/28)
 - [Alpha integration PR](https://github.com/DLogan99/Purchase-Priority-Application/pull/29)
+
+## Linux downloads
+GitHub Actions builds the x86-64 Linux alpha archive on pull requests, pushes to master and version tags. Version tags publish the archive and checksum to GitHub Releases. The release workflow requires repository Actions and release write permissions. Other platforms are deferred.
