@@ -4,7 +4,7 @@ A small Rust application for calculating and explaining purchase priority scores
 
 ## Download for Linux
 
-Open [GitHub Releases](https://github.com/DLogan99/Purchase-Priority-Application/releases) and download `ppa-alpha-linux-x86_64.tar.gz` from the desired release. This build targets 64-bit x86 Linux with glibc.
+Open [GitHub Releases](https://github.com/DLogan99/Purchase-Priority-Application/releases) and download `ppa-alpha-linux-x86_64.tar.gz` from the desired release. This build targets 64-bit x86 Linux with glibc 2.35 or newer (built on Ubuntu 22.04).
 
 Extract the archive, then run `./ppa-alpha` from the extracted directory and open <http://127.0.0.1:3000>. No Rust installation is needed. The archive includes a short README. Releases also include `SHA256SUMS`.
 
