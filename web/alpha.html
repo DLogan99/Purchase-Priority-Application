@@ -3,171 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Purchase Priority · Alpha</title>
-  <style>
-    :root { font-family: system-ui, sans-serif; color: #202b38; background: #f3f5f8; }
-    body { max-width: 1040px; margin: auto; padding: 24px 16px 48px; }
-    h1, h2 { margin: 0 0 12px; }
-    p { line-height: 1.5; }
-    section, fieldset { background: white; border: 1px solid #d4dce5; border-radius: 10px; padding: 16px; margin: 14px 0; }
-    fieldset legend { font-weight: 650; padding: 0 6px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; font-weight: 550; }
-    input, select, button { font: inherit; border-radius: 6px; padding: 8px; min-width: 0; }
-    input, select { border: 1px solid #aab8c7; background: white; color: inherit; }
-    button { cursor: pointer; border: 1px solid #315a83; background: #fff; color: #23496d; }
-    button.primary { background: #245a8d; color: white; }
-    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #70a9df; outline-offset: 2px; }
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .muted { color: #536579; font-size: .9rem; }
-    .error { color: #a51d2d; white-space: pre-wrap; }
-    .results { padding-left: 24px; }
-    .results li { padding: 10px 4px; border-bottom: 1px solid #dce3eb; }
-    .results li div { color: #536579; font-size: .9rem; margin-top: 4px; }
-    .score { color: #245a8d; font-weight: 650; margin-left: 8px; }
-    .purchase-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-  </style>
+  <title>Purchase Priority | Alpha</title>
+  <link rel="stylesheet" href="/alpha.css">
+  <script src="/alpha.js" defer></script>
 </head>
 <body>
   <header>
     <h1>Purchase Priority</h1>
-    <p class="muted">Alpha · Edit purchases and calculate their priority scores. Changes stay in this page until you refresh.</p>
+    <p>Alpha worksheet · Changes are kept in this page until refresh.</p>
   </header>
-  <form id="form">
-    <section>
-      <h2>Scoring settings</h2>
-      <div class="grid">
-        <label>Reference date <input id="as_of" type="date" required></label>
-        <label>Necessity weight <input id="necessity_weight" type="number" min="0" max="4294967295" step="1" value="50" required></label>
-        <label>Urgency weight <input id="urgency_weight" type="number" min="0" max="4294967295" step="1" value="30" required></label>
-        <label>Want weight <input id="want_weight" type="number" min="0" max="4294967295" step="1" value="20" required></label>
-      </div>
-    </section>
-    <section>
-      <h2>Purchases</h2>
-      <p class="muted">Rate each factor from 0 to 5. Price and intended date are optional together and determine the date penalty.</p>
-      <div id="purchases"></div>
-      <div class="actions">
-        <button type="button" id="add">Add purchase</button>
-        <button type="submit" class="primary">Calculate ranking</button>
-      </div>
-    </section>
-  </form>
-  <section aria-live="polite" aria-atomic="true">
-    <h2>Ranking</h2>
-    <div id="output" class="muted">Calculate to see the current ranking.</div>
-  </section>
-  <script>
-    const form = document.getElementById('form');
-    const purchases = document.getElementById('purchases');
-    const output = document.getElementById('output');
-    const add = document.getElementById('add');
-    let nextId = 1;
-    let revision = 0;
-    document.getElementById('as_of').value = new Date().toISOString().slice(0, 10);
 
-    function addPurchase(name = '', values = [3, 3, 3]) {
-      if (purchases.children.length >= 100) return;
-      const id = nextId++;
-      const row = document.createElement('fieldset');
-      row.dataset.id = id;
-      const legend = document.createElement('legend');
-      legend.textContent = 'Purchase ' + id;
-      row.append(legend);
-      const heading = document.createElement('div');
-      heading.className = 'purchase-heading';
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = 'Remove';
-      remove.setAttribute('aria-label', 'Remove purchase ' + id);
-      remove.addEventListener('click', () => {
-        row.remove();
-        add.disabled = false;
-        markChanged();
-      });
-      heading.append(remove);
-      row.append(heading);
-      const grid = document.createElement('div');
-      grid.className = 'grid';
-      function field(label, key, type, value) {
-        const wrapper = document.createElement('label');
-        wrapper.append(document.createTextNode(label));
-        const input = document.createElement('input');
-        input.type = type;
-        input.dataset.key = key;
-        input.value = value;
-        if (key === 'name') { input.required = true; input.maxLength = 120; }
-        if (key === 'price') { input.inputMode = 'decimal'; input.placeholder = 'e.g. 100.00'; }
-        wrapper.append(input);
-        grid.append(wrapper);
-      }
-      field('Name', 'name', 'text', name);
-      ['necessity', 'urgency', 'want'].forEach((key, index) => {
-        const wrapper = document.createElement('label');
-        wrapper.append(document.createTextNode(key[0].toUpperCase() + key.slice(1)));
-        const select = document.createElement('select');
-        select.dataset.key = key;
-        for (let i = 0; i <= 5; i++) {
-          const option = document.createElement('option');
-          option.value = i;
-          option.textContent = i;
-          select.append(option);
-        }
-        select.value = values[index];
-        wrapper.append(select);
-        grid.append(wrapper);
-      });
-      field('Price (USD, optional)', 'price', 'text', '');
-      field('Purchase date (optional)', 'date', 'date', '');
-      row.append(grid);
-      purchases.append(row);
-      add.disabled = purchases.children.length >= 100;
-      markChanged();
-    }
-    function markChanged() {
-      revision++;
-      output.className = 'muted';
-      output.textContent = 'Inputs changed. Calculate to refresh the ranking.';
-    }
-    add.addEventListener('click', () => addPurchase());
-    form.addEventListener('input', markChanged);
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const current = ++revision;
-      const data = new URLSearchParams();
-      for (const key of ['as_of', 'necessity_weight', 'urgency_weight', 'want_weight']) {
-        data.set(key, document.getElementById(key).value);
-      }
-      const rows = [...purchases.children];
-      data.set('count', rows.length);
-      rows.forEach((row, index) => {
-        data.set('p' + index + '_id', row.dataset.id);
-        for (const input of row.querySelectorAll('[data-key]')) {
-          data.set('p' + index + '_' + input.dataset.key, input.value.trim());
-        }
-      });
-      output.className = 'muted';
-      output.textContent = 'Calculating…';
-      try {
-        const response = await fetch('/rank', { method: 'POST', body: data });
-        const body = await response.text();
-        if (revision !== current) return;
-        if (!response.ok) {
-          output.className = 'error';
-          output.textContent = body;
-          return;
-        }
-        output.className = '';
-        // The server escapes purchase names before rendering this fragment.
-        output.innerHTML = body;
-      } catch (_) {
-        if (revision !== current) return;
-        output.className = 'error';
-        output.textContent = 'Could not reach the local scoring server.';
-      }
-    });
-    addPurchase('A', [5, 5, 3]);
-    addPurchase('B', [5, 4, 1]);
-  </script>
+  <main>
+    <section aria-labelledby="settings-heading">
+      <h2 id="settings-heading">Scoring settings</h2>
+      <form id="settings">
+        <div class="fields">
+          <label>Reference date <input id="as_of" type="date" required></label>
+          <label>Necessity weight <input id="necessity_weight" type="number" min="0" max="4294967295" step="1" value="50" required></label>
+          <label>Urgency weight <input id="urgency_weight" type="number" min="0" max="4294967295" step="1" value="30" required></label>
+          <label>Want weight <input id="want_weight" type="number" min="0" max="4294967295" step="1" value="20" required></label>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="entry-heading">
+      <h2 id="entry-heading">New purchase</h2>
+      <form id="entry">
+        <div class="fields entry-fields">
+          <label>Name <input name="name" type="text" maxlength="120" required></label>
+          <label>Necessity <input name="necessity" type="number" min="0" max="5" step="1" value="3" required></label>
+          <label>Urgency <input name="urgency" type="number" min="0" max="5" step="1" value="3" required></label>
+          <label>Want <input name="want" type="number" min="0" max="5" step="1" value="3" required></label>
+          <label>Price (USD) <input name="price" type="text" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" placeholder="Optional"></label>
+          <label>Purchase date <input name="date" type="date"></label>
+          <button id="add" type="submit">Add</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="list-heading">
+      <div class="section-heading">
+        <h2 id="list-heading">Purchase register</h2>
+        <button id="calculate" type="button">Calculate ranking</button>
+      </div>
+      <p>Ratings 0–5. Enter price and date together or leave both blank.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">ID</th><th scope="col">Name</th>
+              <th scope="col">Nec.</th><th scope="col">Urg.</th><th scope="col">Want</th>
+              <th scope="col">Price</th><th scope="col">Date</th>
+              <th scope="col">Rank</th><th scope="col">Base</th>
+              <th scope="col">Penalty</th><th scope="col">Final</th>
+              <th scope="col">Details</th><th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody id="purchases"></tbody>
+        </table>
+      </div>
+      <p id="status" role="status" aria-live="polite">Calculate to see the current ranking.</p>
+    </section>
+  </main>
 </body>
 </html>

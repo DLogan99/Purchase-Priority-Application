@@ -36,8 +36,10 @@ The server listens on the loopback interface only. Set `PPA_PORT` to use another
 - `src/ranking.rs` holds validated ratings, weights and deterministic ranking.
 - `src/timing.rs` validates dates and prices and calculates date penalties.
 - `src/main.rs` parses purchase arguments and displays results.
-- `src/bin/alpha.rs` serves the local interface and calls the same ranking library.
-- `web/alpha.html` contains the interface.
+- `src/bin/alpha.rs` starts the local application.
+- `src/bin/alpha/transport.rs` serves the loopback HTTP interface and assets.
+- `src/bin/alpha/adapter.rs` translates form submissions and ranking results.
+- `web/alpha.html`, `web/alpha.css` and `web/alpha.js` contain the worksheet interface and interactions. The new purchase form is separate from the editable register. The interface calls the same Rust scoring library as the CLI.
 
 ## Method
 

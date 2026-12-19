@@ -35,3 +35,9 @@ No automated tests were added or run. New tests require human approval under AGE
 
 ## Linux downloads
 GitHub Actions builds the x86-64 Linux alpha archive on pull requests, pushes to master and version tags. Version tags publish the archive and checksum to GitHub Releases. The release workflow requires repository Actions and release write permissions. Other platforms are deferred.
+
+## Worksheet and module boundaries
+
+The alpha uses a compact, spreadsheet-style register with a separate new purchase form. Further UI design is deferred to Alpha 3. The web assets handle presentation and interaction, the adapter translates requests and results, and the transport serves local HTTP. Ranking and timing remain in the shared Rust library.
+
+The senior developer can verify the non-UI modules. Human usability review focuses on the worksheet. Human review remains required before a merge to master under AGENTS.md.
