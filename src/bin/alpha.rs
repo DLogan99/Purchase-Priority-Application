@@ -126,6 +126,9 @@ fn calculate(body: &str) -> Result<String, String> {
                 " · Date penalty: {} ({} days available / {} lead days)",
                 timing.penalty, timing.days_available, timing.lead_days
             ));
+            if timing.penalty > item.breakdown.total() {
+                html.push_str(" · Final score limited to 0");
+            }
         }
         html.push_str("</div></li>");
     }
