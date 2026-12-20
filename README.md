@@ -2,6 +2,8 @@
 
 A local Rust application for ranking purchases, explaining priorities and allocating a budget.
 
+Alpha v2 adds guided category scoring. See [the Alpha v2 notes](Context/Alpha-v2.md).
+
 ## Linux desktop application
 
 Download the Linux desktop AppImage from the [GitHub Releases](https://github.com/DLogan99/Purchase-Priority-Application/releases) page. Pull request builds are available under Artifacts in the [Linux workflow](https://github.com/DLogan99/Purchase-Priority-Application/actions/workflows/linux-release.yml).
@@ -23,13 +25,15 @@ The application opens a native window. It works offline after download and needs
 
 The default data file is `$XDG_DATA_HOME/ppa/state.ppa` when `XDG_DATA_HOME` is an absolute path, otherwise `$HOME/.local/share/ppa/state.ppa`. Set `PPA_DATA_FILE` to override it.
 
-Snapshots are validated and saved through a temporary file and rename. Each save checks the current revision under a file lock. If another session saved first, the stale save is rejected. Preserve unsaved edits before reloading the latest register.
+Snapshots are validated and saved through a temporary file and rename. Version 4 stores category ratings. Older scalar ratings are preserved in the corresponding Other categories. Each save checks the current revision under a file lock. If another session saved first, the stale save is rejected. Preserve unsaved edits before reloading the latest register.
 
 A corrupt or unsupported snapshot is preserved and saving is blocked. Stop the app, copy the file to a safe location, then restore a valid copy or move the damaged file aside before restarting. An interrupted save may leave a lock file beside the snapshot. Remove it only after confirming no instance is saving.
 
 ## Scoring and budget
 
-Necessity measures the disruption of going without the minimum adequate purchase over the next 30 days, after using adequate alternatives. Its scale runs from 0 for no practical need through minor and recurring inconvenience, important function disruption and serious loss, to 5 for critical harm or loss of basic needs. Want measures discretionary satisfaction from 0 for no desire to 5 for very strong interest.
+Rate each necessity category for the residual disruption of going without the minimum adequate purchase over the next 30 days, after using adequate alternatives. Categories cover basic needs, health and safety, essential transport, work and education, household and care, and other. The scale runs from 0 for no practical need through minor and recurring inconvenience, important function disruption and serious loss, to 5 for critical harm or loss of basic needs.
+
+Rate discretionary satisfaction separately for hobby and enjoyment, convenience, comfort, learning, social value and other. The scale runs from 0 for no desire through slight, mild, moderate and strong interest to 5 for very strong interest. The highest category rating becomes the necessity or want total. This avoids adding overlapping benefits twice. Score details show the category ratings and weighted contributions.
 
 Enter days from the added date until the item is needed, or leave the field blank for no deadline. Delivery lead days default to zero. Elapsed time reduces the remaining days, and lead time is subtracted to determine days until action. Past deadlines count as zero days. Urgency uses the following provisional bands.
 

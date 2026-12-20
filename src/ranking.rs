@@ -1,19 +1,55 @@
 use crate::timing::{Date, PurchaseTiming};
 use std::collections::HashSet;
 
-/// Necessity and want are entered by the user. Urgency is derived from time until needed.
+/// Necessity measures residual disruption after adequate alternatives are used.
+/// Categories share a scale and the maximum prevents overlapping impacts from adding twice.
+pub const NECESSITY_CATEGORIES: [&str; 6] = [
+    "Basic needs",
+    "Health / safety",
+    "Essential transport",
+    "Work / education",
+    "Household / care",
+    "Other",
+];
+pub const WANT_CATEGORIES: [&str; 6] = [
+    "Hobby / enjoyment",
+    "Convenience",
+    "Comfort",
+    "Learning",
+    "Social",
+    "Other",
+];
+
 #[derive(Clone, Copy, Debug)]
 pub struct Ratings {
-    necessity: u8,
-    want: u8,
+    necessity: [u8; 6],
+    want: [u8; 6],
 }
 
 impl Ratings {
+    /// Scalar inputs remain supported for the CLI and older snapshots.
     pub fn new(necessity: u8, want: u8) -> Result<Self, String> {
-        if [necessity, want].iter().any(|&value| value > 5) {
+        Self::from_categories([0, 0, 0, 0, 0, necessity], [0, 0, 0, 0, 0, want])
+    }
+
+    pub fn from_categories(necessity: [u8; 6], want: [u8; 6]) -> Result<Self, String> {
+        if necessity.iter().chain(want.iter()).any(|&value| value > 5) {
             return Err("ratings must be between 0 and 5".into());
         }
         Ok(Self { necessity, want })
+    }
+
+    pub fn necessity_categories(self) -> [u8; 6] {
+        self.necessity
+    }
+    pub fn want_categories(self) -> [u8; 6] {
+        self.want
+    }
+    pub fn necessity(self) -> u8 {
+        self.necessity.into_iter().max().unwrap_or(0)
+    }
+    pub fn want(self) -> u8 {
+        self.want.into_iter().max().unwrap_or(0)
     }
 }
 
@@ -56,9 +92,9 @@ impl Weights {
 
     fn explain(self, ratings: Ratings, urgency: u8) -> ScoreBreakdown {
         ScoreBreakdown {
-            necessity: Contribution::new(ratings.necessity, self.necessity),
+            necessity: Contribution::new(ratings.necessity(), self.necessity),
             urgency: Contribution::new(urgency, self.urgency),
-            want: Contribution::new(ratings.want, self.want),
+            want: Contribution::new(ratings.want(), self.want),
         }
     }
 }
@@ -138,7 +174,7 @@ pub fn rank(
         }
         let urgency = purchase.timing.urgency(as_of);
         let breakdown = weights.explain(purchase.ratings, urgency);
-        let no_need_or_want = purchase.ratings.necessity == 0 && purchase.ratings.want == 0;
+        let no_need_or_want = purchase.ratings.necessity() == 0 && purchase.ratings.want() == 0;
         let skipped = no_need_or_want && purchase.evidence.delay_consequence == 0;
         let review = no_need_or_want && purchase.evidence.delay_consequence > 0;
         ranked.push(RankedPurchase {

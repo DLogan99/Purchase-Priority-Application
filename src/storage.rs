@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const HEADER: &str = "PPA\t3";
+const HEADER: &str = "PPA\t4";
+const V3_HEADER: &str = "PPA\t3";
 const V2_HEADER: &str = "PPA\t2";
 const V1_HEADER: &str = "PPA\t1";
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -29,8 +30,8 @@ pub struct SavedState {
 pub struct SavedPurchase {
     pub id: u32,
     pub name: String,
-    pub necessity: u8,
-    pub want: u8,
+    pub necessity: [u8; 6],
+    pub want: [u8; 6],
     pub delay_consequence: u8,
     pub adequate_alternative: bool,
     pub added: String,
@@ -132,13 +133,12 @@ fn validate(state: &SavedState) -> Result<(), String> {
         {
             return Err(format!("invalid name for purchase {}", purchase.id));
         }
-        if [
-            purchase.necessity,
-            purchase.want,
-            purchase.delay_consequence,
-        ]
-        .iter()
-        .any(|&rating| rating > 5)
+        if purchase
+            .necessity
+            .iter()
+            .chain(purchase.want.iter())
+            .chain(std::iter::once(&purchase.delay_consequence))
+            .any(|&rating| rating > 5)
         {
             return Err(format!("invalid rating for purchase {}", purchase.id));
         }
@@ -201,6 +201,25 @@ fn show_optional<T: ToString>(value: Option<T>) -> String {
     value.map_or_else(|| "-".into(), |value| value.to_string())
 }
 
+fn show_categories(values: [u8; 6]) -> String {
+    values.map(|v| v.to_string()).join(",")
+}
+
+fn read_categories(value: &str, version: u8) -> Result<[u8; 6], String> {
+    if version < 4 {
+        return Ok([0, 0, 0, 0, 0, number(value)?]);
+    }
+    let parts: Vec<_> = value.split(',').collect();
+    if parts.len() != 6 {
+        return Err("invalid category count".into());
+    }
+    let mut values = [0; 6];
+    for (slot, part) in values.iter_mut().zip(parts) {
+        *slot = number(part)?;
+    }
+    Ok(values)
+}
+
 fn serialize(state: &SavedState) -> Result<String, String> {
     validate(state)?;
     let mut text = format!(
@@ -218,8 +237,8 @@ fn serialize(state: &SavedState) -> Result<String, String> {
             "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             p.id,
             encode_name(&p.name),
-            p.necessity,
-            p.want,
+            show_categories(p.necessity),
+            show_categories(p.want),
             p.delay_consequence,
             p.adequate_alternative,
             p.added,
@@ -237,7 +256,8 @@ fn serialize(state: &SavedState) -> Result<String, String> {
 fn deserialize(text: &str) -> Result<SavedState, String> {
     let mut lines = text.lines();
     let version = match lines.next() {
-        Some(HEADER) => 3,
+        Some(HEADER) => 4,
+        Some(V3_HEADER) => 3,
         Some(V2_HEADER) => 2,
         Some(V1_HEADER) => 1,
         _ => return Err("unsupported snapshot format or version".into()),
@@ -310,8 +330,8 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
         purchases.push(SavedPurchase {
             id: number(fields[1])?,
             name: decode_name(fields[2])?,
-            necessity: number(fields[3])?,
-            want: number(fields[4])?,
+            necessity: read_categories(fields[3], version)?,
+            want: read_categories(fields[4], version)?,
             delay_consequence: number(fields[5])?,
             adequate_alternative,
             added: fields[7].into(),
