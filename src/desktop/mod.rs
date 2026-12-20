@@ -1,0 +1,820 @@
+mod ffi;
+use ffi::*;
+use purchase_priority::{
+    budget::{self, BudgetCandidate, BudgetDecision},
+    ranking::{self, Evidence, Purchase, Ratings, Weights},
+    storage::{self, SavedPurchase, SavedState},
+    timing::{Date, Price, PurchaseTiming},
+};
+use std::{
+    ffi::{c_void, CStr, CString},
+    path::PathBuf,
+    ptr::null_mut,
+};
+
+const OK: i32 = 1;
+const CANCEL: i32 = 0;
+const STRING_COLS: usize = 10;
+
+fn cs(s: &str) -> CString {
+    CString::new(s.replace('\0', " ")).expect("NUL removed")
+}
+unsafe fn text(w: Widget) -> String {
+    CStr::from_ptr(gtk_entry_get_text(w))
+        .to_string_lossy()
+        .into_owned()
+}
+unsafe fn entry(s: &str) -> Widget {
+    let w = gtk_entry_new();
+    gtk_entry_set_text(w, cs(s).as_ptr());
+    w
+}
+unsafe fn label(s: &str) -> Widget {
+    let w = gtk_label_new(cs(s).as_ptr());
+    gtk_label_set_xalign(w, 0.0);
+    w
+}
+unsafe fn button(
+    container: Widget,
+    name: &str,
+    callback: unsafe extern "C" fn(Widget, Ptr),
+    data: Ptr,
+) {
+    let w = gtk_button_new_with_label(cs(name).as_ptr());
+    gtk_box_pack_start(container, w, 0, 0, 2);
+    g_signal_connect_data(
+        w,
+        cs("clicked").as_ptr(),
+        callback as *const c_void,
+        data,
+        None,
+        0,
+    );
+}
+unsafe fn dialog(parent: Widget, title: &str, accept: &str) -> (Widget, Widget) {
+    let d = gtk_dialog_new();
+    gtk_window_set_title(d, cs(title).as_ptr());
+    gtk_window_set_transient_for(d, parent);
+    gtk_window_set_modal(d, 1);
+    gtk_dialog_add_button(d, cs("Cancel").as_ptr(), CANCEL);
+    gtk_dialog_add_button(d, cs(accept).as_ptr(), OK);
+    gtk_dialog_set_default_response(d, OK);
+    let area = gtk_dialog_get_content_area(d);
+    gtk_container_set_border_width(area, 12);
+    (d, area)
+}
+unsafe fn message(parent: Widget, title: &str, body: &str, confirm: bool) -> bool {
+    let d = gtk_dialog_new();
+    gtk_window_set_title(d, cs(title).as_ptr());
+    gtk_window_set_transient_for(d, parent);
+    gtk_window_set_modal(d, 1);
+    let area = gtk_dialog_get_content_area(d);
+    gtk_container_set_border_width(area, 14);
+    gtk_box_pack_start(area, label(body), 0, 0, 4);
+    if confirm {
+        gtk_dialog_add_button(d, cs("Cancel").as_ptr(), CANCEL);
+    }
+    gtk_dialog_add_button(d, cs(if confirm { "Confirm" } else { "OK" }).as_ptr(), OK);
+    gtk_widget_show_all(d);
+    let response = gtk_dialog_run(d);
+    gtk_widget_destroy(d);
+    response == OK
+}
+unsafe fn grid() -> Widget {
+    let g = gtk_grid_new();
+    gtk_grid_set_row_spacing(g, 6);
+    gtk_grid_set_column_spacing(g, 12);
+    g
+}
+unsafe fn field(g: Widget, row: i32, title: &str, w: Widget) {
+    gtk_grid_attach(g, label(title), 0, row, 1, 1);
+    gtk_grid_attach(g, w, 1, row, 1, 1);
+}
+unsafe fn choice(values: &[&str], selected: u8) -> Widget {
+    let w = gtk_combo_box_text_new();
+    for s in values {
+        gtk_combo_box_text_append_text(w, cs(s).as_ptr());
+    }
+    gtk_combo_box_set_active(w, selected as i32);
+    w
+}
+fn money(cents: u64) -> String {
+    format!("{}.{:02}", cents / 100, cents % 100)
+}
+fn optional_money(s: &str) -> Result<Option<u64>, String> {
+    if s.trim().is_empty() {
+        Ok(None)
+    } else {
+        s.trim().parse::<Price>().map(|p| Some(p.cents()))
+    }
+}
+unsafe fn local_today() -> Result<String, String> {
+    let dt = g_date_time_new_now_local();
+    if dt.is_null() {
+        return Err("Cannot read the local date".into());
+    }
+    let strptr = g_date_time_format(dt, cs("%Y-%m-%d").as_ptr());
+    g_date_time_unref(dt);
+    if strptr.is_null() {
+        return Err("Cannot format the local date".into());
+    }
+    let s = CStr::from_ptr(strptr).to_string_lossy().into_owned();
+    g_free(strptr.cast());
+    Ok(s)
+}
+fn data_path() -> Result<PathBuf, String> {
+    if let Some(p) = std::env::var_os("PPA_DATA_FILE") {
+        return Ok(p.into());
+    }
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))
+        .ok_or("HOME or XDG_DATA_HOME must be set")?;
+    Ok(base.join("ppa/state.ppa"))
+}
+struct App {
+    state: SavedState,
+    path: PathBuf,
+    window: Widget,
+    store: Widget,
+    view: Widget,
+    summary: Widget,
+    dirty: bool,
+}
+fn initial() -> Result<SavedState, String> {
+    Ok(SavedState {
+        revision: 0,
+        weights: [50, 30, 20],
+        budget_cents: None,
+        as_of: unsafe { local_today()? },
+        follow_today: true,
+        purchases: vec![],
+    })
+}
+fn domain(p: &SavedPurchase) -> Result<Purchase, String> {
+    Ok(Purchase {
+        id: p.id,
+        name: p.name.clone(),
+        ratings: Ratings::new(p.necessity, p.want)?,
+        evidence: Evidence::new(p.delay_consequence, p.adequate_alternative)?,
+        timing: PurchaseTiming {
+            added: p.added.parse::<Date>()?,
+            price: p
+                .price_cents
+                .map(money)
+                .map(|s| s.parse::<Price>())
+                .transpose()?,
+            needed_in: p.needed_in,
+            lead_days: p.lead_days,
+        },
+    })
+}
+fn decision_text(d: BudgetDecision) -> String {
+    match d {
+        BudgetDecision::Selected { .. } => "SELECT".into(),
+        BudgetDecision::DeferredInsufficientFunds {
+            shortfall_cents, ..
+        } => format!("DEFER ${} short", money(shortfall_cents)),
+        BudgetDecision::DeferredMissingPrice => "PRICE NEEDED".into(),
+        BudgetDecision::DeferredReview => "REVIEW".into(),
+        BudgetDecision::Skipped => "SKIP".into(),
+    }
+}
+impl App {
+    unsafe fn render(&mut self) -> Result<(), String> {
+        if self.state.follow_today {
+            self.state.as_of = local_today()?;
+        }
+        let date = self.state.as_of.parse::<Date>()?;
+        let [n, u, w] = self.state.weights;
+        let weights = Weights::new(n, u, w)?;
+        let purchases = self
+            .state
+            .purchases
+            .iter()
+            .map(domain)
+            .collect::<Result<Vec<_>, _>>()?;
+        let ranks = ranking::rank(&purchases, weights, date)?;
+        let candidates: Vec<_> = ranks
+            .iter()
+            .map(|r| BudgetCandidate {
+                id: r.purchase.id,
+                cost_cents: r.purchase.timing.price.map(Price::cents),
+                skipped: r.skipped,
+                review: r.review,
+            })
+            .collect();
+        let plan = self
+            .state
+            .budget_cents
+            .map(|b| budget::select(b, &candidates))
+            .transpose()?;
+        gtk_list_store_clear(self.store);
+        for (i, r) in ranks.iter().enumerate() {
+            let price = r
+                .purchase
+                .timing
+                .price
+                .map(|p| format!("${}", money(p.cents())))
+                .unwrap_or_else(|| "—".into());
+            let needed = r
+                .days_until_needed
+                .map(|n| format!("{n}d"))
+                .unwrap_or_else(|| "None".into());
+            let status = plan
+                .as_ref()
+                .map(|p| decision_text(p.lines[i].decision))
+                .unwrap_or_else(|| {
+                    if r.skipped {
+                        "SKIP".into()
+                    } else if r.review {
+                        "REVIEW".into()
+                    } else {
+                        "—".into()
+                    }
+                });
+            let values = [
+                r.purchase.id.to_string(),
+                r.purchase.name.clone(),
+                r.purchase.timing.added.to_string(),
+                price,
+                needed,
+                r.breakdown.necessity.rating.to_string(),
+                r.breakdown.urgency.rating.to_string(),
+                r.breakdown.want.rating.to_string(),
+                r.score.to_string(),
+                status,
+            ];
+            let mut iter = std::mem::MaybeUninit::<TreeIter>::uninit();
+            gtk_list_store_append(self.store, iter.as_mut_ptr());
+            let iter = iter.as_mut_ptr();
+            for (col, value) in values.iter().enumerate() {
+                gtk_list_store_set(self.store, iter, col as i32, cs(value).as_ptr(), -1_i32);
+            }
+        }
+        let budget = match (&plan, self.state.budget_cents) {
+            (Some(p), Some(b)) => format!(
+                "Budget ${}   |   Remaining ${}",
+                money(b),
+                money(p.remaining_cents)
+            ),
+            _ => "Budget not set".into(),
+        };
+        let summary = format!(
+            "{} items   |   As of {}   |   {}   |   Weights {n}/{u}/{w}{}",
+            ranks.len(),
+            self.state.as_of,
+            budget,
+            if self.dirty { "   |   Unsaved" } else { "" }
+        );
+        gtk_label_set_text(self.summary, cs(&summary).as_ptr());
+        Ok(())
+    }
+    unsafe fn refresh(&mut self) {
+        if let Err(e) = self.render() {
+            message(self.window, "Calculation error", &e, false);
+        }
+    }
+    unsafe fn selected(&self) -> Option<u32> {
+        let selection = gtk_tree_view_get_selection(self.view);
+        let mut model = null_mut();
+        let mut iter = std::mem::MaybeUninit::<TreeIter>::uninit();
+        if gtk_tree_selection_get_selected(selection, &mut model, iter.as_mut_ptr()) == 0 {
+            return None;
+        }
+        let mut s: *mut std::ffi::c_char = null_mut();
+        gtk_tree_model_get(model, iter.as_mut_ptr(), 0_i32, &mut s, -1_i32);
+        if s.is_null() {
+            return None;
+        }
+        let id = CStr::from_ptr(s).to_string_lossy().parse().ok();
+        g_free(s.cast());
+        id
+    }
+}
+
+const NEED: [&str; 6] = [
+    "0 — No practical need",
+    "1 — Minor inconvenience",
+    "2 — Recurring inconvenience",
+    "3 — Important function disrupted",
+    "4 — Serious loss or essential function disrupted",
+    "5 — Critical health, safety or basic needs",
+];
+const DELAY: [&str; 6] = [
+    "0 — None",
+    "1 — Minor",
+    "2 — Moderate",
+    "3 — Significant",
+    "4 — Serious",
+    "5 — Critical",
+];
+const WANT: [&str; 6] = [
+    "0 — No desire",
+    "1 — Slight interest",
+    "2 — Mild interest",
+    "3 — Moderate interest",
+    "4 — Strong interest",
+    "5 — Very strong interest",
+];
+
+unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
+    let previous =
+        editing.and_then(|id| (*app).state.purchases.iter().find(|p| p.id == id).cloned());
+    let now = match local_today() {
+        Ok(d) => d,
+        Err(e) => {
+            message((*app).window, "Date error", &e, false);
+            return;
+        }
+    };
+    let p = previous.clone().unwrap_or(SavedPurchase {
+        id: 0,
+        name: String::new(),
+        necessity: 0,
+        want: 0,
+        delay_consequence: 0,
+        adequate_alternative: false,
+        added: now.clone(),
+        needed_in: None,
+        lead_days: 0,
+        price_cents: None,
+    });
+    let (d, area) = dialog(
+        (*app).window,
+        if editing.is_some() {
+            "Edit purchase"
+        } else {
+            "Add purchase"
+        },
+        "Apply",
+    );
+    let g = grid();
+    gtk_box_pack_start(area, g, 0, 0, 2);
+    let name = entry(&p.name);
+    gtk_entry_set_max_length(name, 120);
+    let price = entry(&p.price_cents.map(money).unwrap_or_default());
+    let need = choice(&NEED, p.necessity);
+    let want = choice(&WANT, p.want);
+    // Preserve the original deadline when editing a record whose age has advanced.
+    let age = p
+        .added
+        .parse::<Date>()
+        .and_then(|a| now.parse::<Date>().map(|b| a.days_until(b)))
+        .unwrap_or(0);
+    let days = entry(
+        &p.needed_in
+            .map(|n| n.saturating_sub(age).to_string())
+            .unwrap_or_default(),
+    );
+    let lead = entry(&p.lead_days.to_string());
+    let delay = choice(&DELAY, p.delay_consequence);
+    let alternative = gtk_check_button_new_with_label(cs("Adequate alternative exists").as_ptr());
+    gtk_toggle_button_set_active(alternative, p.adequate_alternative as i32);
+    field(g, 0, "Item", name);
+    field(g, 1, "Cost USD (blank if unknown)", price);
+    field(g, 2, "Necessity", need);
+    field(g, 3, "Want", want);
+    field(g, 4, "Days until needed (blank = none)", days);
+    field(g, 5, "Lead days", lead);
+    field(g, 6, "Delay consequence (evidence)", delay);
+    field(g, 7, "Alternative (evidence)", alternative);
+    gtk_widget_show_all(d);
+    loop {
+        if gtk_dialog_run(d) != OK {
+            break;
+        }
+        let result = (|| -> Result<SavedPurchase, String> {
+            let name = text(name).trim().to_string();
+            if name.is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
+                return Err("Enter an item name of 1–120 characters.".into());
+            }
+            let price_cents = optional_money(&text(price))?;
+            let day_text = text(days);
+            let original_days = p
+                .needed_in
+                .map(|n| n.saturating_sub(age).to_string())
+                .unwrap_or_default();
+            let needed_in = if editing.is_some() && day_text.trim() == original_days {
+                p.needed_in
+            } else if day_text.trim().is_empty() {
+                None
+            } else {
+                let remaining: u32 = day_text
+                    .trim()
+                    .parse()
+                    .map_err(|_| "Days must be a nonnegative whole number.")?;
+                Some(
+                    remaining
+                        .checked_add(age)
+                        .ok_or("Deadline is too distant.")?,
+                )
+            };
+            let lead_days = text(lead)
+                .trim()
+                .parse::<u32>()
+                .map_err(|_| "Lead days must be a nonnegative whole number.")?;
+            let n = gtk_combo_box_get_active(need);
+            let w = gtk_combo_box_get_active(want);
+            if !(0..=5).contains(&n) || !(0..=5).contains(&w) {
+                return Err("Choose necessity and want.".into());
+            }
+            let delay_consequence = gtk_combo_box_get_active(delay);
+            if !(0..=5).contains(&delay_consequence) {
+                return Err("Choose a delay consequence.".into());
+            }
+            let adequate_alternative = gtk_toggle_button_get_active(alternative) != 0;
+            let id = match editing {
+                Some(id) => id,
+                None => (*app)
+                    .state
+                    .purchases
+                    .iter()
+                    .map(|p| p.id)
+                    .max()
+                    .unwrap_or(0)
+                    .checked_add(1)
+                    .ok_or("No more item IDs available.")?,
+            };
+            if editing.is_none() && (*app).state.purchases.len() >= 10_000 {
+                return Err("Register limit reached.".into());
+            }
+            Ok(SavedPurchase {
+                id,
+                name,
+                necessity: n as u8,
+                want: w as u8,
+                delay_consequence: delay_consequence as u8,
+                adequate_alternative,
+                added: if editing.is_some() {
+                    p.added.clone()
+                } else {
+                    now.clone()
+                },
+                needed_in,
+                lead_days,
+                price_cents,
+            })
+        })();
+        match result {
+            Ok(purchase) => {
+                if let Some(id) = editing {
+                    if let Some(slot) = (*app).state.purchases.iter_mut().find(|p| p.id == id) {
+                        *slot = purchase;
+                    }
+                } else {
+                    (*app).state.purchases.push(purchase);
+                }
+                (*app).dirty = true;
+                (*app).refresh();
+                break;
+            }
+            Err(e) => {
+                message(d, "Check entries", &e, false);
+            }
+        }
+    }
+    gtk_widget_destroy(d);
+}
+
+unsafe fn settings(app: *mut App) {
+    let state = (*app).state.clone();
+    let (d, area) = dialog((*app).window, "Register settings", "Apply");
+    let g = grid();
+    gtk_box_pack_start(area, g, 0, 0, 2);
+    let budget = entry(&state.budget_cents.map(money).unwrap_or_default());
+    let n = entry(&state.weights[0].to_string());
+    let u = entry(&state.weights[1].to_string());
+    let w = entry(&state.weights[2].to_string());
+    let follow = gtk_check_button_new_with_label(cs("Use today's local date").as_ptr());
+    gtk_toggle_button_set_active(follow, state.follow_today as i32);
+    let date = entry(&state.as_of);
+    field(g, 0, "Budget USD (blank = no budget)", budget);
+    field(g, 1, "Necessity weight", n);
+    field(g, 2, "Urgency weight", u);
+    field(g, 3, "Want weight", w);
+    field(g, 4, "Date mode", follow);
+    field(g, 5, "Reference date YYYY-MM-DD", date);
+    gtk_widget_show_all(d);
+    loop {
+        if gtk_dialog_run(d) != OK {
+            break;
+        }
+        let result = (|| -> Result<_, String> {
+            let budget = optional_money(&text(budget))?;
+            let parse = |v| {
+                text(v)
+                    .trim()
+                    .parse::<u32>()
+                    .map_err(|_| "Weights must be nonnegative whole numbers.".to_string())
+            };
+            let weights = [parse(n)?, parse(u)?, parse(w)?];
+            Weights::new(weights[0], weights[1], weights[2])?;
+            let follow = gtk_toggle_button_get_active(follow) != 0;
+            let date = if follow {
+                local_today()?
+            } else {
+                text(date).trim().to_string()
+            };
+            date.parse::<Date>()?;
+            Ok((budget, weights, follow, date))
+        })();
+        match result {
+            Ok((budget, weights, follow, date)) => {
+                (*app).state.budget_cents = budget;
+                (*app).state.weights = weights;
+                (*app).state.follow_today = follow;
+                (*app).state.as_of = date;
+                (*app).dirty = true;
+                (*app).refresh();
+                break;
+            }
+            Err(e) => {
+                message(d, "Check settings", &e, false);
+            }
+        }
+    }
+    gtk_widget_destroy(d);
+}
+
+unsafe fn save(app: *mut App) -> bool {
+    let path = &(*app).path;
+    let result = (|| -> Result<u64, String> {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+        }
+        storage::save(path, &(*app).state)
+    })();
+    match result {
+        Ok(revision) => {
+            (*app).state.revision = revision;
+            (*app).dirty = false;
+            (*app).refresh();
+            true
+        }
+        Err(e) => {
+            message((*app).window, "Save failed", &e, false);
+            false
+        }
+    }
+}
+
+unsafe extern "C" fn add_clicked(_: Widget, data: Ptr) {
+    edit_purchase(data.cast(), None);
+}
+unsafe extern "C" fn edit_clicked(_: Widget, data: Ptr) {
+    let app = data.cast::<App>();
+    match (*app).selected() {
+        Some(id) => edit_purchase(app, Some(id)),
+        None => {
+            message((*app).window, "Edit purchase", "Select a row first.", false);
+        }
+    }
+}
+unsafe extern "C" fn remove_clicked(_: Widget, data: Ptr) {
+    let app = data.cast::<App>();
+    if let Some(id) = (*app).selected() {
+        if message(
+            (*app).window,
+            "Remove purchase",
+            "Remove the selected item?",
+            true,
+        ) {
+            (*app).state.purchases.retain(|p| p.id != id);
+            (*app).dirty = true;
+            (*app).refresh();
+        }
+    } else {
+        message(
+            (*app).window,
+            "Remove purchase",
+            "Select a row first.",
+            false,
+        );
+    }
+}
+unsafe extern "C" fn settings_clicked(_: Widget, data: Ptr) {
+    settings(data.cast());
+}
+unsafe extern "C" fn save_clicked(_: Widget, data: Ptr) {
+    save(data.cast());
+}
+unsafe extern "C" fn reload_clicked(_: Widget, data: Ptr) {
+    let app = data.cast::<App>();
+    if (*app).dirty
+        && !message(
+            (*app).window,
+            "Reload register",
+            "Discard unsaved changes and reload?",
+            true,
+        )
+    {
+        return;
+    }
+    match storage::load(&(*app).path) {
+        Ok(state) => {
+            (*app).state = state;
+            (*app).dirty = false;
+            (*app).refresh();
+        }
+        Err(e) => {
+            message((*app).window, "Reload failed", &e, false);
+        }
+    }
+}
+unsafe extern "C" fn on_delete(_: Widget, _: Ptr, data: Ptr) -> i32 {
+    let app = data.cast::<App>();
+    if !(*app).dirty {
+        return 0;
+    }
+    let d = gtk_dialog_new();
+    gtk_window_set_title(d, cs("Unsaved changes").as_ptr());
+    gtk_window_set_transient_for(d, (*app).window);
+    gtk_window_set_modal(d, 1);
+    let area = gtk_dialog_get_content_area(d);
+    gtk_container_set_border_width(area, 14);
+    gtk_box_pack_start(area, label("Save changes before closing?"), 0, 0, 4);
+    gtk_dialog_add_button(d, cs("Cancel").as_ptr(), 0);
+    gtk_dialog_add_button(d, cs("Discard").as_ptr(), 2);
+    gtk_dialog_add_button(d, cs("Save").as_ptr(), 1);
+    gtk_widget_show_all(d);
+    let response = gtk_dialog_run(d);
+    gtk_widget_destroy(d);
+    match response {
+        1 if save(app) => 0,
+        2 => 0,
+        _ => 1,
+    }
+}
+unsafe extern "C" fn on_destroy(_: Widget, _: Ptr) {
+    gtk_main_quit();
+}
+
+unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
+    let app = data.cast::<App>();
+    let Some(id) = (*app).selected() else {
+        message((*app).window, "Score details", "Select a row first.", false);
+        return;
+    };
+    let result = (|| -> Result<String, String> {
+        let state = &(*app).state;
+        let date = state.as_of.parse::<Date>()?;
+        let [n, u, w] = state.weights;
+        let purchases = state
+            .purchases
+            .iter()
+            .map(domain)
+            .collect::<Result<Vec<_>, _>>()?;
+        let ranked = ranking::rank(&purchases, Weights::new(n, u, w)?, date)?;
+        let r = ranked
+            .iter()
+            .find(|r| r.purchase.id == id)
+            .ok_or("Item not found")?;
+        let b = r.breakdown;
+        let action = r
+            .days_until_action
+            .map(|d| format!("{d} days"))
+            .unwrap_or_else(|| "No deadline".into());
+        let status = if r.review {
+            "Review evidence before selecting".into()
+        } else if r.skipped {
+            "Skip: no necessity or want".into()
+        } else if let Some(budget) = state.budget_cents {
+            let candidates: Vec<_> = ranked
+                .iter()
+                .map(|r| BudgetCandidate {
+                    id: r.purchase.id,
+                    cost_cents: r.purchase.timing.price.map(Price::cents),
+                    skipped: r.skipped,
+                    review: r.review,
+                })
+                .collect();
+            let plan = budget::select(budget, &candidates)?;
+            decision_text(
+                plan.lines
+                    .iter()
+                    .find(|l| l.id == id)
+                    .ok_or("Item not found")?
+                    .decision,
+            )
+        } else {
+            "No budget set".into()
+        };
+        let evidence = state
+            .purchases
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or("Item not found")?;
+        Ok(format!("{}\n\nNecessity  {} × {} = {}\nUrgency     {} × {} = {}\nWant         {} × {} = {}\nTotal score  {}\n\nTime until action  {}\nDelay consequence  {}/5\nAdequate alternative  {}\nBudget decision  {}",
+            r.purchase.name, b.necessity.rating, b.necessity.weight, b.necessity.value,
+            b.urgency.rating, b.urgency.weight, b.urgency.value, b.want.rating, b.want.weight, b.want.value,
+            r.score, action, evidence.delay_consequence, if evidence.adequate_alternative { "Yes" } else { "No" }, status))
+    })();
+    match result {
+        Ok(body) => {
+            message((*app).window, "Score details", &body, false);
+        }
+        Err(e) => {
+            message((*app).window, "Score details", &e, false);
+        }
+    }
+}
+
+pub fn run() -> Result<(), String> {
+    unsafe {
+        if gtk_init_check(null_mut(), null_mut()) == 0 {
+            return Err(
+                "Cannot open a graphical display. Run from a Linux desktop session.".into(),
+            );
+        }
+        let path = data_path()?;
+        if path.as_os_str().is_empty() {
+            return Err("Data file path is empty.".into());
+        }
+        let state = match std::fs::symlink_metadata(&path) {
+            Ok(_) => storage::load(&path)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => initial()?,
+            Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
+        };
+        let window = gtk_window_new(0);
+        gtk_window_set_title(window, cs("Purchase Priority Register").as_ptr());
+        gtk_window_set_default_size(window, 1060, 540);
+        gtk_window_set_position(window, 1);
+        let layout = gtk_box_new(1, 6);
+        gtk_container_set_border_width(layout, 10);
+        gtk_container_add(window, layout);
+        gtk_box_pack_start(layout, label("PURCHASE PRIORITY  /  REGISTER"), 0, 0, 2);
+        let toolbar = gtk_box_new(0, 4);
+        gtk_box_pack_start(layout, toolbar, 0, 0, 2);
+        let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
+        gtk_scrolled_window_set_policy(scroll, 1, 1);
+        gtk_box_pack_start(layout, scroll, 1, 1, 0);
+        let string_type = g_type_from_name(cs("gchararray").as_ptr());
+        if string_type == 0 {
+            return Err("GTK string type unavailable".into());
+        }
+        let mut types = [string_type; STRING_COLS];
+        let store = gtk_list_store_newv(STRING_COLS as i32, types.as_mut_ptr());
+        let view = gtk_tree_view_new_with_model(store);
+        gtk_tree_view_set_grid_lines(view, 3);
+        let titles = [
+            "ID", "Item", "Added", "Cost", "Needed", "N", "U", "W", "Score", "Decision",
+        ];
+        for (i, title) in titles.iter().enumerate() {
+            let col = gtk_tree_view_column_new();
+            let cell = gtk_cell_renderer_text_new();
+            gtk_tree_view_column_set_title(col, cs(title).as_ptr());
+            gtk_tree_view_column_pack_start(col, cell, 1);
+            gtk_tree_view_column_add_attribute(col, cell, cs("text").as_ptr(), i as i32);
+            gtk_tree_view_append_column(view, col);
+        }
+        gtk_container_add(scroll, view);
+        // The tree view owns a reference to the model.
+        g_object_unref(store);
+        let summary = label("");
+        gtk_box_pack_end(layout, summary, 0, 0, 3);
+        let app = Box::into_raw(Box::new(App {
+            state,
+            path,
+            window,
+            store,
+            view,
+            summary,
+            dirty: false,
+        }));
+        for (name, callback) in [
+            ("Add", add_clicked as unsafe extern "C" fn(Widget, Ptr)),
+            ("Edit", edit_clicked),
+            ("Remove", remove_clicked),
+            ("Score details", details_clicked),
+            ("Settings", settings_clicked),
+            ("Save", save_clicked),
+            ("Reload", reload_clicked),
+        ] {
+            button(toolbar, name, callback, app.cast());
+        }
+        g_signal_connect_data(
+            window,
+            cs("delete-event").as_ptr(),
+            on_delete as *const c_void,
+            app.cast(),
+            None,
+            0,
+        );
+        g_signal_connect_data(
+            window,
+            cs("destroy").as_ptr(),
+            on_destroy as *const c_void,
+            app.cast(),
+            None,
+            0,
+        );
+        (*app).refresh();
+        gtk_widget_show_all(window);
+        gtk_main();
+        drop(Box::from_raw(app));
+        Ok(())
+    }
+}

@@ -13,6 +13,8 @@ Every agent must read and follow this ethos before starting work. Pass it to age
    - Only the project manager or human may accept and merge a pull request.
    - A creator may remove their own unneeded work, including closing an unnecessary pull request.
 6. **Manage testing.** Developers test their own work. The testing agent is the testing manager; it helps or peer-reviews when requested and reviews completed testing or issues. New tests require human approval. Repeated tests require only the testing manager's approval. Other testing or QA work requires approval from either the senior developer or project manager.
-7. **Protect the project board.** Only the project manager or human may change the GitHub project board.
+7. **Protect the project board.** The human manages board changes. The project manager may change the GitHub project board only when the human explicitly instructs the change. Other agents may not change it.
 8. **Clean up branches.** The project manager removes empty or already merged branches, excluding the default branch.
 9. **Ask each other.** Agents should ask one another questions first. Escalate unresolved questions to the project manager, who asks the human when needed. Obtain required human approvals without delay.
+10. **Keep planning with designated roles.** Only the project manager, human, senior developer and researcher may work on planning. Other agents carry out their assigned implementation or testing roles.
+11. **Work the active tasks.** Coordinate relevant roles on tasks in Work. Leave other statuses and tasks unchanged unless the human directs otherwise.
