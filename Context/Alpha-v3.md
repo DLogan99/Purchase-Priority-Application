@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Refine the offline Linux desktop interface for fast scanning and keyboard use before beta testing. The user selected a dark olive, high-contrast military spreadsheet style.
+Refine the offline Linux desktop interface for fast scanning and keyboard use before beta testing. The user selected a vintage reactor-control-console style. The interface uses near-black panels, phosphor-green monospace text, amber emphasis and square borders. Labels describe the actual purchase register and controls.
 
 ## Scope
 

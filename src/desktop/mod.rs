@@ -420,7 +420,7 @@ impl App {
             _ => "Budget not set".into(),
         };
         let summary = format!(
-            "{} items   |   As of {}   |   {}   |   Weights {n}/{u}/{w}{}",
+            "STATUS / {} items   |   As of {}   |   {}   |   Weights {n}/{u}/{w}{}",
             ranks.len(),
             self.state.as_of,
             budget,
@@ -957,7 +957,7 @@ pub fn run() -> Result<(), String> {
         gtk_container_add(window, layout);
         gtk_box_pack_start(
             layout,
-            styled_label("PURCHASE PRIORITY  /  REGISTER", "ppa-heading"),
+            styled_label("PURCHASE PRIORITY  /  CONTROL CONSOLE", "ppa-heading"),
             0,
             0,
             2,
@@ -965,6 +965,7 @@ pub fn run() -> Result<(), String> {
         let toolbar = gtk_box_new(0, 6);
         style(toolbar, "ppa-toolbar");
         gtk_box_pack_start(layout, toolbar, 0, 0, 2);
+        gtk_box_pack_start(toolbar, styled_label("CONTROLS", "ppa-hint"), 0, 0, 4);
         let accelerators = gtk_accel_group_new();
         gtk_window_add_accel_group(window, accelerators);
         let hints = styled_label(
@@ -972,6 +973,13 @@ pub fn run() -> Result<(), String> {
             "ppa-hint",
         );
         gtk_box_pack_start(layout, hints, 0, 0, 2);
+        gtk_box_pack_start(
+            layout,
+            styled_label("PRIORITY REGISTER", "ppa-section"),
+            0,
+            0,
+            2,
+        );
         let empty_hint = styled_label(
             "No purchases yet. Press Ctrl+N or choose Add to enter your first item.",
             "ppa-section",
@@ -1023,7 +1031,7 @@ pub fn run() -> Result<(), String> {
         gtk_container_add(scroll, view);
         // The tree view owns a reference to the model.
         g_object_unref(store);
-        let summary = label("");
+        let summary = styled_label("", "ppa-hint");
         gtk_box_pack_end(layout, summary, 0, 0, 3);
         let app = Box::into_raw(Box::new(App {
             state,

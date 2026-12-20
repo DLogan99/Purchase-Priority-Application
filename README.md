@@ -2,7 +2,7 @@
 
 A local Rust application for ranking purchases, explaining priorities and allocating a budget.
 
-Alpha v3 refines the offline desktop interface. See [Alpha v3 notes](Context/Alpha-v3.md) and [Alpha v2 scoring notes](Context/Alpha-v2.md).
+Alpha v3 uses a vintage industrial control-console style for the offline desktop interface. See [Alpha v3 notes](Context/Alpha-v3.md) and [Alpha v2 scoring notes](Context/Alpha-v2.md).
 
 ## Linux desktop application
 
