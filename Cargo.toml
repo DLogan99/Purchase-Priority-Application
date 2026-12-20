@@ -14,4 +14,9 @@ path = "src/bin/ppa-desktop.rs"
 name = "purchase-priority"
 path = "src/main.rs"
 
+[[test]]
+name = "gtk_keyboard"
+path = "tests/gtk_keyboard.rs"
+harness = false
+
 [dependencies]
