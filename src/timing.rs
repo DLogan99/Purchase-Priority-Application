@@ -74,7 +74,7 @@ impl FromStr for Date {
     }
 }
 
-/// Nonnegative USD cents, used only to choose an aging horizon.
+/// Nonnegative USD cents, recorded for future affordability calculations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Price(u64);
 
@@ -112,21 +112,12 @@ impl FromStr for Price {
     }
 }
 
-impl Price {
-    pub fn lead_days(self) -> u32 {
-        match self.0 {
-            0..=1_000 => 7,
-            1_001..=10_000 => 14,
-            10_001..=100_000 => 30,
-            _ => 90,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct PurchaseTiming {
     pub added: Date,
     pub price: Option<Price>,
+    /// Days from entry until needed, or no deadline.
+    pub needed_in: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -137,10 +128,27 @@ pub struct DateAdjustment {
 }
 
 impl PurchaseTiming {
+    /// Remaining days until needed, measured from the date added.
+    pub fn days_until_needed(self, as_of: Date) -> Option<u32> {
+        self.needed_in
+            .map(|days| days.saturating_sub(self.added.days_until(as_of)))
+    }
+
+    pub fn urgency(self, as_of: Date) -> u8 {
+        match self.days_until_needed(as_of) {
+            Some(0..=1) => 5,
+            Some(2..=3) => 4,
+            Some(4..=7) => 3,
+            Some(8..=14) => 2,
+            Some(15..=30) => 1,
+            _ => 0,
+        }
+    }
+
     /// Reduce the penalty as an item ages on the list.
     pub fn adjustment(self, as_of: Date, max_score: u64) -> DateAdjustment {
         let days = self.added.days_until(as_of);
-        let horizon = self.price.map_or(30, Price::lead_days);
+        let horizon = 30;
         let percent = if days >= horizon {
             0
         } else if days * 4 < horizon {

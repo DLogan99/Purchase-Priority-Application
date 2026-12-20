@@ -1,4 +1,4 @@
-use purchase_priority::ranking::{rank, Purchase, Ratings, Weights};
+use purchase_priority::ranking::{rank, Evidence, Purchase, Ratings, Weights};
 use purchase_priority::timing::{Date, PurchaseTiming};
 use std::collections::HashMap;
 
@@ -84,10 +84,19 @@ pub(super) fn calculate(body: &str) -> Result<String, String> {
         }
         let ratings = Ratings::new(
             number(&take(&mut fields, &key("necessity"))?, "necessity rating")?,
-            number(&take(&mut fields, &key("urgency"))?, "urgency rating")?,
             number(&take(&mut fields, &key("want"))?, "want rating")?,
         )?;
+        let consequence = number(
+            &take(&mut fields, &key("consequence"))?,
+            "delay consequence",
+        )?;
+        let alternative = number(
+            &take(&mut fields, &key("alternative"))?,
+            "adequate alternative",
+        )?;
+        let evidence = Evidence::new(consequence, alternative)?;
         let price = take(&mut fields, &key("price"))?;
+        let needed = take(&mut fields, &key("needed_in"))?;
         let added = take(&mut fields, &key("added"))?.parse::<Date>()?;
         let timing = PurchaseTiming {
             added,
@@ -96,11 +105,17 @@ pub(super) fn calculate(body: &str) -> Result<String, String> {
             } else {
                 Some(price.parse()?)
             },
+            needed_in: if needed.is_empty() {
+                None
+            } else {
+                Some(number(&needed, "days until needed")?)
+            },
         };
         purchases.push(Purchase {
             id,
             name,
             ratings,
+            evidence,
             timing,
         });
     }
@@ -131,6 +146,24 @@ pub(super) fn calculate(body: &str) -> Result<String, String> {
                 contribution.value,
             );
         }
+        field(&mut output, &key("skipped"), item.skipped);
+        field(&mut output, &key("review"), item.review);
+        field(
+            &mut output,
+            &key("consequence"),
+            item.purchase.evidence.delay_consequence,
+        );
+        field(
+            &mut output,
+            &key("alternative"),
+            item.purchase.evidence.adequate_alternative,
+        );
+        field(
+            &mut output,
+            &key("needed_in"),
+            item.days_until_needed
+                .map_or("No deadline".into(), |d| d.to_string()),
+        );
         let timing = item.date_adjustment;
         field(&mut output, &key("penalty"), timing.penalty);
         field(&mut output, &key("age"), timing.age_days);

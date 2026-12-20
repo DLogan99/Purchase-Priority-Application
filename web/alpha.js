@@ -6,10 +6,10 @@ const purchases = document.getElementById("purchases");
 const status = document.getElementById("status");
 const calculate = document.getElementById("calculate");
 const add = document.getElementById("add");
-const keys = ["name", "necessity", "urgency", "want", "price"];
+const keys = ["name", "necessity", "want", "needed_in", "consequence", "alternative", "price"];
 const labels = {
-  name: "Name", necessity: "Necessity", urgency: "Urgency",
-  want: "Want", price: "Price"
+  name: "Name", necessity: "Necessity", want: "Want", price: "Price",
+  needed_in: "Days from added until needed", consequence: "Delay consequence", alternative: "Adequate alternative"
 };
 let nextId = 1;
 let revision = 0;
@@ -58,8 +58,9 @@ function addPurchase(values) {
   cell(row, String(id));
 
   for (const key of keys) {
+    if (key === "consequence") cell(row, "—").dataset.result = "urgency";
     const td = cell(row, "");
-    const input = document.createElement("input");
+    const input = document.createElement(key === "alternative" ? "select" : "input");
     input.dataset.key = key;
     input.setAttribute("aria-label", labels[key] + " for purchase " + id);
     input.value = values[key] ?? "";
@@ -67,6 +68,20 @@ function addPurchase(values) {
       input.type = "text";
       input.maxLength = 120;
       input.required = true;
+    } else if (key === "alternative") {
+      for (const [value, label] of [["false", "No"], ["true", "Yes"]]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        input.append(option);
+      }
+      input.value = values[key] ?? "false";
+    } else if (key === "needed_in") {
+      input.type = "number";
+      input.min = "0";
+      input.max = "4294967295";
+      input.step = "1";
+      input.placeholder = "None";
     } else if (key === "price") {
       input.type = "text";
       input.inputMode = "decimal";
@@ -164,6 +179,7 @@ calculate.addEventListener("click", async () => {
     const count = Number(result.get("count"));
     if (!Number.isInteger(count) || count !== rows.length) throw new Error("Invalid result");
     const updates = [];
+    let rank = 0;
     for (let index = 0; index < count; index++) {
       const prefix = "r" + index + "_";
       const row = byId.get(result.get(prefix + "id"));
@@ -175,12 +191,16 @@ calculate.addEventListener("click", async () => {
       const penalty = result.get(prefix + "penalty");
       const floorNote = base !== null && penalty !== null && Number(penalty) > Number(base)
         ? " · Final floored at zero" : "";
+      const skipped = result.get(prefix + "skipped") === "true";
+      const review = result.get(prefix + "review") === "true";
+      const reason = skipped ? " · Skip: no need, want or delay consequence" : review ? " · Review consequence" : "";
       updates.push({ row, values: {
-        rank: String(index + 1),
+        urgency: result.get(prefix + "urgency") ?? "—",
+        rank: skipped ? "Skip" : String(++rank),
         base: base ?? "—",
         penalty: penalty ?? "—",
-        score: result.get(prefix + "score") ?? "—",
-        details: (timing ? details + " (" + timing + ")" : details) + floorNote
+        score: skipped ? "—" : (result.get(prefix + "score") ?? "—"),
+        details: (timing ? details + " (" + timing + ")" : details) + floorNote + reason
       } });
       byId.delete(row.dataset.id);
     }

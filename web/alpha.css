@@ -18,7 +18,7 @@ section { border: 1px solid #8b8e79; background: #f2f1e8; padding: 10px; }
 section h2, section p { margin-bottom: 8px; }
 .fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 label { display: grid; gap: 3px; font-weight: bold; }
-input, button {
+input, select, button {
   font: inherit;
   color: inherit;
   border: 1px solid #858875;
@@ -38,7 +38,7 @@ table { border-collapse: collapse; width: 100%; font-size: .93rem; white-space: 
 th, td { border: 1px solid #9c9e89; padding: 4px; text-align: left; }
 th { background: #d5d7c3; }
 tbody tr:nth-child(even) { background: #e7e8db; }
-td input { padding: 3px; width: 100%; }
+td input, td select { padding: 3px; width: 100%; }
 td input[type="number"] { width: 4em; }
 td input[data-key="name"] { width: 11em; }
 td input[data-key="price"] { width: 7em; }

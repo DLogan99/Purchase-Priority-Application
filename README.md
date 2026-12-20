@@ -19,22 +19,21 @@ After merging the release workflow, push a version tag such as `v0.1.0-alpha.1` 
 Install Rust with the toolchain specified in `rust-toolchain.toml`, then run
 
 ```sh
-cargo run --locked -- --weights 50,30,20
-cargo run --locked -- --as-of 2027-01-11 --added 2 2027-01-01 --price 2 10000
+cargo run --locked -- --as-of 2027-01-11 --purchase 1 "Boots" 5 2 10 4 no --added 1 2027-01-01 --price 1 120
 ```
 
-Use `cargo run --locked -- --help` for options. Weights are nonnegative integers in necessity, urgency, want order, with at least one positive weight. `--added ID YYYY-MM-DD` supplies the date an item entered the list. It defaults to the reference date, which is today in UTC unless specified with `--as-of`. Optional `--price ID USD` supplies a price. Repeat either option for multiple purchases. Prices accept up to two decimal places. Dates use the Gregorian calendar. `--as-of` sets the reference date for reproducible results and defaults to today in UTC.
+Use `cargo run --locked -- --help` for options. Each purchase takes ID, name, necessity, want, days from the added date until needed (or `-` for no deadline), delay consequence, and adequate alternative (`yes` or `no`). Ratings range from 0 to 5. `--added` defaults to the reference date, which defaults to today in UTC. Optional `--price ID USD` records a nonnegative price. Repeat options for multiple purchases.
 
 ## Local alpha interface
 
-Run `cargo run --locked --bin alpha` and open <http://127.0.0.1:3000>. Add, edit or remove purchases, adjust weights and the reference date, then calculate the ranking. The added date is recorded automatically when you add an item and remains unchanged when you edit it. Price is optional. Results show the base score, age penalty and adjusted score.
+Run `cargo run --locked --bin alpha` and open <http://127.0.0.1:3000>. Add, edit or remove purchases, adjust weights and the reference date, then calculate the ranking. The local added date is recorded automatically and remains fixed through edits. Enter days from that date until the item is needed, or leave the field blank for no deadline.
 
-The server listens on the loopback interface only. Set `PPA_PORT` to use another local port. Inputs remain in the page until refresh; the alpha does not save data or select purchases against a budget.
+The server listens on the loopback interface only. Set `PPA_PORT` to use another local port. Inputs remain in the page until refresh. The alpha does not save data or select purchases against a budget.
 
 ## Structure
 
 - `src/ranking.rs` holds validated ratings, weights and deterministic ranking.
-- `src/timing.rs` validates dates and prices and calculates date penalties.
+- `src/timing.rs` validates dates and prices and calculates urgency and age penalties.
 - `src/main.rs` parses purchase arguments and displays results.
 - `src/bin/alpha.rs` starts the local application.
 - `src/bin/alpha/transport.rs` serves the loopback HTTP interface and assets.
@@ -43,20 +42,27 @@ The server listens on the loopback interface only. Set `PPA_PORT` to use another
 
 ## Method
 
-Each rating ranges from 0 to 5. The base score is the sum of each rating multiplied by its weight. Defaults are 50 for necessity, 30 for urgency and 20 for want.
+The default weights and thresholds are provisional design assumptions. Necessity and want range from 0 to 5. Necessity runs from no practical need to essential without alternatives. Want runs from no desire to very strong personal value. The delay consequence runs from no harm to critical harm. Consequence and adequate alternatives provide context for review and do not add weighted points.
 
-The age adjustment uses calendar days from the added date to the reference date, clamped to zero for future added dates. Price selects an aging horizon. Prices up to $10, $100 and $1,000 use 7, 14 and 30 days respectively. Higher prices use 90 days. Without a price, the horizon is 30 days.
+Urgency is derived from remaining days until needed. The entered duration is measured from the added date, and elapsed days reduce it to a minimum of zero. Future added dates have zero elapsed days.
 
-| Time on list as share of horizon | Penalty as share of maximum score |
+| Remaining days | Urgency |
 |---|---:|
-| Under 25% | 20% |
-| 25% to under 50% | 12% |
-| 50% to under 100% | 5% |
-| 100% or more | 0% |
+| 0–1 | 5 |
+| 2–3 | 4 |
+| 4–7 | 3 |
+| 8–14 | 2 |
+| 15–30 | 1 |
+| Over 30 or no deadline | 0 |
 
-The maximum score is five times the sum of the weights. Penalties are rounded down to whole points, and the adjusted score cannot fall below zero. The penalty decreases as the item ages on the list. Higher adjusted scores rank first, with lower purchase ID breaking ties. The CLI displays rating contributions and the date penalty.
+The base score is necessity × 50, urgency × 30 and want × 20 by default. Weights are configurable. Items with zero necessity, want and delay consequence are marked Skip and excluded from ranked recommendations. A positive consequence with zero necessity and want is flagged for review. Other items sort by adjusted score descending, then ID ascending.
 
-These weights and horizons are provisional. Budget selection is outside the current MVP scope.
+All items use a 30-day aging horizon. The penalty is 20% of the maximum score before 25% of the horizon, 12% from 25% to under 50%, 5% from 50% to under 100%, and zero thereafter. The maximum is five times the sum of weights. Penalties round down and scores cannot fall below zero.
+
+Price is recorded for future affordability work and does not change priority. Budget selection, opportunity cost and reserves remain outside this alpha. The following sources provide background on consumer choices and budget constraints. They do not prescribe the scoring thresholds or weights.
+
+- [OpenStax, consumer choices](https://openstax.org/books/principles-microeconomics-3e/pages/6-key-concepts-and-summary)
+- [OpenStax, choices based on a budget constraint](https://openstax.org/books/principles-macroeconomics-3e/pages/2-1-how-individuals-make-choices-based-on-their-budget-constraint)
 
 ## Development
 
