@@ -1,13 +1,15 @@
 use crate::adapter;
+use purchase_priority::storage;
 use std::io::{BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::time::Duration;
 
 const PAGE: &str = include_str!("../../../web/alpha.html");
 const CSS: &str = include_str!("../../../web/alpha.css");
 const SCRIPT: &str = include_str!("../../../web/alpha.js");
 const MAX_HEADER: usize = 16 * 1024;
-const MAX_BODY: usize = 256 * 1024;
+const MAX_BODY: usize = 32 * 1024 * 1024;
 
 fn response(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) {
     let _ = write!(
@@ -15,6 +17,18 @@ fn response(stream: &mut TcpStream, status: &str, content_type: &str, body: &str
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\r\n\r\n{body}",
         body.len()
     );
+}
+
+fn data_path() -> Result<PathBuf, String> {
+    if let Some(path) = std::env::var_os("PPA_DATA_FILE").filter(|s| !s.is_empty()) {
+        return Ok(PathBuf::from(path));
+    }
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .ok_or("Set PPA_DATA_FILE or HOME to choose a local data file")?;
+    Ok(base.join("ppa").join("state.ppa"))
 }
 
 fn handle(stream: &mut TcpStream, port: u16) -> Result<(), String> {
@@ -83,7 +97,28 @@ fn handle(stream: &mut TcpStream, port: u16) -> Result<(), String> {
         "GET /alpha.js HTTP/1.1" | "GET /alpha.js HTTP/1.0" => {
             response(stream, "200 OK", "text/javascript; charset=utf-8", SCRIPT);
         }
-        "POST /rank HTTP/1.1" | "POST /rank HTTP/1.0" => {
+        "GET /state HTTP/1.1" | "GET /state HTTP/1.0" => {
+            let path = data_path()?;
+            let state = match path
+                .try_exists()
+                .map_err(|e| format!("Cannot inspect {}: {e}", path.display()))?
+            {
+                true => Some(storage::load(&path)?),
+                false => None,
+            };
+            let exists = state.is_some();
+            let result = format!("{}&exists={exists}", adapter::state_form(state)?);
+            response(
+                stream,
+                "200 OK",
+                "application/x-www-form-urlencoded; charset=utf-8",
+                &result,
+            );
+        }
+        "POST /rank HTTP/1.1"
+        | "POST /rank HTTP/1.0"
+        | "POST /state HTTP/1.1"
+        | "POST /state HTTP/1.0" => {
             if content_type
                 .and_then(|s| s.split(';').next())
                 .map(str::trim)
@@ -98,7 +133,18 @@ fn handle(stream: &mut TcpStream, port: u16) -> Result<(), String> {
             let mut body = vec![0; length];
             reader.read_exact(&mut body).map_err(|e| e.to_string())?;
             let body = std::str::from_utf8(&body).map_err(|_| "Invalid form encoding")?;
-            let result = adapter::calculate(body)?;
+            let result = if request.starts_with("POST /state ") {
+                let state = adapter::saved_state(body)?;
+                let path = data_path()?;
+                if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+                }
+                let revision = storage::save(&path, &state)?;
+                format!("ok=true&revision={revision}")
+            } else {
+                adapter::calculate(body)?
+            };
             response(
                 stream,
                 "200 OK",

@@ -14,9 +14,9 @@ h1 { font-size: 1.5rem; }
 h2 { font-size: 1.1rem; }
 header p { margin-top: 4px; }
 main { display: grid; gap: 10px; }
-section { border: 1px solid #8b8e79; background: #f2f1e8; padding: 10px; }
+section, dialog { border: 1px solid #8b8e79; background: #f2f1e8; padding: 10px; }
 section h2, section p { margin-bottom: 8px; }
-.fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.fields, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 label { display: grid; gap: 3px; font-weight: bold; }
 input, select, button {
   font: inherit;
@@ -27,23 +27,26 @@ input, select, button {
   background: #fffef5;
   min-width: 0;
 }
-input[type="number"] { width: 7em; }
+input[type="number"] { width: 8em; }
 button { cursor: pointer; background: #d6d8c5; font-weight: bold; }
 button:disabled { cursor: default; opacity: .65; }
-input:focus-visible, button:focus-visible { outline: 2px solid #4c5832; outline-offset: 1px; }
-.section-heading { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid #4c5832; outline-offset: 1px; }
+details { margin-top: 8px; }
+summary { cursor: pointer; font-weight: bold; }
+.section-heading { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .section-heading h2 { margin: 0; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .93rem; white-space: nowrap; }
 th, td { border: 1px solid #9c9e89; padding: 4px; text-align: left; }
 th { background: #d5d7c3; }
 tbody tr:nth-child(even) { background: #e7e8db; }
-td input, td select { padding: 3px; width: 100%; }
-td input[type="number"] { width: 4em; }
-td input[data-key="name"] { width: 11em; }
-td input[data-key="price"] { width: 7em; }
-td input[type="date"] { width: 11em; }
 td button { padding: 3px 5px; }
-td[data-result="score"] { font-weight: bold; }
+td.score { font-weight: bold; }
+td.explanation { white-space: normal; min-width: 15em; }
 #status { margin: 8px 0 0; }
-#status.error { color: #8a2421; }
+.error { color: #8a2421; }
+dialog { width: min(34rem, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 16px; color: inherit; }
+dialog::backdrop { background: #25282080; }
+.dialog-fields { display: grid; gap: 8px; margin: 12px 0; }
+.dialog-fields details label { margin-top: 8px; }
+.dialog-actions { justify-content: end; }

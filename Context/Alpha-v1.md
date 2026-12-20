@@ -1,39 +1,49 @@
-# PPA alpha v1
+# PPA alpha MVP
 
 ## Scope
-The alpha provides a local browser interface for iterative purchase scoring. Users can edit purchases, ratings, weights, deadlines in days and prices, then inspect ranked scores and explanations. The added date is captured automatically and is read-only. The CLI and Rust library remain available.
 
-Budget selection, persistent storage, simulations and external hosting are outside this release. Page inputs are lost on refresh.
+The local application supports adding and editing items in a dialog, scoring and ranking them, allocating an optional budget, and explicitly saving and restoring the register. The worksheet stays compact. Further visual design remains an Alpha 3 concern. External hosting is outside scope.
 
 ## Scoring
 
-The provisional 50/30/20 weights apply to necessity, derived urgency and want. Necessity and want use anchored 0–5 ratings. Days until needed are entered relative to the added date and decrease as the item ages. Urgency is 5 for 0–1 days, 4 for 2–3, 3 for 4–7, 2 for 8–14, 1 for 15–30, and 0 for longer periods or no deadline.
+Necessity and want use anchored 0–5 choices. Necessity rates residual disruption over 30 days after adequate alternatives are used. Want rates discretionary satisfaction. Urgency is derived from days until needed, measured from the automatically recorded added date, less elapsed days and delivery lead time. Negative remaining days count as zero.
 
-Delay consequence (0–5) and adequate alternative (yes/no) are evidence for review without additional weighted points. Zero necessity, want and consequence marks an item Skip. A positive consequence with zero necessity and want is flagged for review. Skipped items remain visible outside ranked recommendations.
+| Days until action | Urgency |
+|---|---:|
+| 0 | 5 |
+| 1–2 | 4 |
+| 3–7 | 3 |
+| 8–30 | 2 |
+| 31–90 | 1 |
+| Over 90 or no deadline | 0 |
 
-The fixed 30-day age horizon reduces the penalty from 20% to 12%, 5% and then 0% as the item reaches 25%, 50% and 100% of the horizon. Scores cannot fall below zero. Price is recorded for future affordability work and does not affect priority. Budget selection and reserves remain outside scope.
+The default score is 50 × necessity + 30 × urgency + 20 × want. Weights and thresholds are provisional. Consequence and alternative fields provide context without extra weighted points. Zero necessity, want and consequence marks an item Skip. A positive consequence with zero necessity and want flags review. Equal scores sort by oldest added date, then ID.
 
-Background sources are [OpenStax consumer choices](https://openstax.org/books/principles-microeconomics-3e/pages/6-key-concepts-and-summary) and [OpenStax budget constraints](https://openstax.org/books/principles-macroeconomics-3e/pages/2-1-how-individuals-make-choices-based-on-their-budget-constraint). Thresholds and weights are provisional design assumptions.
+## Budget
 
-## Run locally
-From the repository root, run `cargo run --locked --bin alpha` and open http://127.0.0.1:3000. Set `PPA_PORT` to change the port. The service binds to loopback only.
+The optional USD budget uses integer cents. Greedy allocation walks ranked items, selects those that fit, and continues past those that do not. Missing prices and review flags are deferred. Skipped items are excluded. The worksheet shows remaining balance, balance before each decision and any shortfall. Greedy allocation can miss better combinations. Reserves, dependencies and recurring costs remain future work.
 
-## Verification and review
-The developer reported Rust 1.85 formatting and locked offline compilation. A local server smoke request produced the expected score. Developer verification for the new scoring rules is pending review. The senior and PM review the release candidate before human review of a merge into master.
+## Local storage
 
-No automated tests were added or run. New tests require human approval under AGENTS.md. The local HTTP server is intended for individual alpha use and handles connections sequentially.
+**Save locally** writes a validated, versioned snapshot of items, weights, reference date and budget. The server restores it on page load. The reference date follows the local day by default. Editing it selects an explicit date, which is preserved in the snapshot. `PPA_DATA_FILE` overrides the path; otherwise an absolute `XDG_DATA_HOME` or `$HOME/.local/share` contains `ppa/state.ppa`. The server preserves invalid files and blocks saving until a valid file is restored or the invalid file is moved aside. Saves check the snapshot revision under a cross-process lock and reject stale sessions. Reload after preserving unsaved edits, since reload discards them. A crashed process may leave a lock; remove it only after confirming no instance is saving. A single editing session per file remains the simplest workflow.
+
+## Modules
+
+The shared Rust library separates ranking, timing, budget and storage. The CLI calls the same calculations as the worksheet. The local HTTP transport and form adapter connect the web assets to the library. The service binds to loopback only.
+
+## Background
+
+[HM Treasury MCDA guidance](https://www.gov.uk/government/publications/green-book-supplementary-guidance-multi-criteria-decision-analysis/use-of-multi-criteria-decision-analysis-in-options-appraisal-of-economic-cases) and the [UK multi-criteria analysis manual](https://assets.publishing.service.gov.uk/media/5a790545e5274a2acd18b975/1132618.pdf) provide background on explicit scales and avoiding double counting. [OpenStax consumer choices](https://openstax.org/books/principles-microeconomics-3e/pages/6-key-concepts-and-summary) and [budget constraints](https://openstax.org/books/principles-macroeconomics-3e/pages/2-1-how-individuals-make-choices-based-on-their-budget-constraint) provide background on benefit and affordability. These sources do not validate the product's numerical thresholds or weights.
+
+## Run and review
+
+See the README for Linux downloads, local startup and CLI options. The server defaults to port 3000. Set `PPA_PORT` to change it. The HTTP server handles requests sequentially for local use.
+
+Follow `AGENTS.md` for developer verification and review. New automated tests require human approval. The senior and PM review changes and human review is required before merging into master.
 
 ## Tracking
+
 - [MVP plan](https://github.com/DLogan99/Purchase-Priority-Application/issues/19)
 - [Alpha plan](https://github.com/DLogan99/Purchase-Priority-Application/issues/20)
-- [Interactive interface](https://github.com/DLogan99/Purchase-Priority-Application/issues/28)
-- [Alpha integration PR](https://github.com/DLogan99/Purchase-Priority-Application/pull/29)
-
-## Linux downloads
-GitHub Actions builds the x86-64 Linux alpha archive on pull requests, pushes to master and version tags. Version tags publish the archive and checksum to GitHub Releases. The release workflow requires repository Actions and release write permissions. Other platforms are deferred.
-
-## Worksheet and module boundaries
-
-The alpha uses a compact, spreadsheet-style register with a separate new purchase form. Further UI design is deferred to Alpha 3. The web assets handle presentation and interaction, the adapter translates requests and results, and the transport serves local HTTP. Ranking and timing remain in the shared Rust library.
-
-The senior developer can verify the non-UI modules. Human usability review focuses on the worksheet. Human review remains required before a merge to master under AGENTS.md.
+- [Budget selection](https://github.com/DLogan99/Purchase-Priority-Application/issues/15)
+- [Local persistence](https://github.com/DLogan99/Purchase-Priority-Application/issues/17)

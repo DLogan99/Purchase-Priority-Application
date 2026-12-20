@@ -52,6 +52,28 @@ impl Date {
     }
 }
 
+impl std::fmt::Display for Date {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Find the year and month containing this ordinal.
+        let mut low = 1;
+        let mut high = 10000;
+        while low + 1 < high {
+            let mid = (low + high) / 2;
+            if Self::ordinal(mid, 1, 1).expect("valid year") <= self.0 {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        let mut month = 1;
+        while month < 12 && Self::ordinal(low, month + 1, 1).expect("valid month") <= self.0 {
+            month += 1;
+        }
+        let day = self.0 - Self::ordinal(low, month, 1).expect("valid month") + 1;
+        write!(f, "{low:04}-{month:02}-{day:02}")
+    }
+}
+
 impl FromStr for Date {
     type Err = String;
 
@@ -77,6 +99,12 @@ impl FromStr for Date {
 /// Nonnegative USD cents, recorded for future affordability calculations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Price(u64);
+
+impl Price {
+    pub fn cents(self) -> u64 {
+        self.0
+    }
+}
 
 impl FromStr for Price {
     type Err = String;
@@ -118,51 +146,35 @@ pub struct PurchaseTiming {
     pub price: Option<Price>,
     /// Days from entry until needed, or no deadline.
     pub needed_in: Option<u32>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct DateAdjustment {
-    pub age_days: u32,
-    pub horizon_days: u32,
-    pub penalty: u64,
+    /// Days required to obtain the item. Zero means immediate availability.
+    pub lead_days: u32,
 }
 
 impl PurchaseTiming {
-    /// Remaining days until needed, measured from the date added.
+    pub fn age_days(self, as_of: Date) -> u32 {
+        self.added.days_until(as_of)
+    }
+
+    /// Remaining days until the item is needed, clamped at zero.
     pub fn days_until_needed(self, as_of: Date) -> Option<u32> {
         self.needed_in
-            .map(|days| days.saturating_sub(self.added.days_until(as_of)))
+            .map(|days| days.saturating_sub(self.age_days(as_of)))
+    }
+
+    /// Remaining days until action is needed, allowing for lead time.
+    pub fn days_until_action(self, as_of: Date) -> Option<u32> {
+        self.days_until_needed(as_of)
+            .map(|days| days.saturating_sub(self.lead_days))
     }
 
     pub fn urgency(self, as_of: Date) -> u8 {
-        match self.days_until_needed(as_of) {
-            Some(0..=1) => 5,
-            Some(2..=3) => 4,
-            Some(4..=7) => 3,
-            Some(8..=14) => 2,
-            Some(15..=30) => 1,
+        match self.days_until_action(as_of) {
+            Some(0) => 5,
+            Some(1..=2) => 4,
+            Some(3..=7) => 3,
+            Some(8..=30) => 2,
+            Some(31..=90) => 1,
             _ => 0,
-        }
-    }
-
-    /// Reduce the penalty as an item ages on the list.
-    pub fn adjustment(self, as_of: Date, max_score: u64) -> DateAdjustment {
-        let days = self.added.days_until(as_of);
-        let horizon = 30;
-        let percent = if days >= horizon {
-            0
-        } else if days * 4 < horizon {
-            20
-        } else if days * 2 < horizon {
-            12
-        } else {
-            5
-        };
-        let penalty = (u128::from(max_score) * percent / 100) as u64;
-        DateAdjustment {
-            age_days: days,
-            horizon_days: horizon,
-            penalty,
         }
     }
 }

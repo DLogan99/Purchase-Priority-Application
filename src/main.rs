@@ -1,3 +1,4 @@
+use purchase_priority::budget::{select, BudgetCandidate, BudgetDecision};
 use purchase_priority::ranking::{rank, Evidence, Purchase, RankedPurchase, Ratings, Weights};
 use purchase_priority::timing::{Date, Price, PurchaseTiming};
 use std::collections::HashMap;
@@ -5,31 +6,25 @@ use std::process::ExitCode;
 
 fn print_ranked(item: &RankedPurchase<'_>) {
     let label = if item.skipped {
-        "Skip: no need, want or delay consequence"
+        "Skip"
     } else if item.review {
         "Review: consequence conflicts with zero need and want"
     } else {
         "Recommended"
     };
-    if item.skipped {
-        println!("  {} ({label})", item.purchase.name);
-    } else {
-        println!("  {} ({label}, score {})", item.purchase.name, item.score);
-    }
-    for (name, contribution) in [
+    println!("  {} ({label}, score {})", item.purchase.name, item.score);
+    for (name, c) in [
         ("necessity", item.breakdown.necessity),
         ("urgency", item.breakdown.urgency),
         ("want", item.breakdown.want),
     ] {
-        println!(
-            "    {name}: {} × {} = {}",
-            contribution.rating, contribution.weight, contribution.value
-        );
+        println!("    {name}: {} × {} = {}", c.rating, c.weight, c.value);
     }
     println!(
-        "    needed in: {} | delay consequence: {} | adequate alternative: {}",
-        item.days_until_needed
-            .map_or("no deadline".into(), |d| format!("{d} days")),
+        "    needed: {} | action: {} | age: {} days | consequence: {} | alternative: {}",
+        days_label(item.days_until_needed),
+        days_label(item.days_until_action),
+        item.age_days,
         item.purchase.evidence.delay_consequence,
         if item.purchase.evidence.adequate_alternative {
             "yes"
@@ -37,19 +32,13 @@ fn print_ranked(item: &RankedPurchase<'_>) {
             "no"
         }
     );
-    println!(
-        "    age: {} days / {} day horizon, penalty {} (base {}, minimum 0)",
-        item.date_adjustment.age_days,
-        item.date_adjustment.horizon_days,
-        item.date_adjustment.penalty,
-        item.breakdown.total()
-    );
 }
 
-fn parse_purchase(
-    args: &mut impl Iterator<Item = String>,
-    added: Date,
-) -> Result<Purchase, String> {
+fn days_label(days: Option<u32>) -> String {
+    days.map_or("no deadline".into(), |d| format!("{d} days"))
+}
+
+fn parse_purchase(args: &mut impl Iterator<Item = String>) -> Result<Purchase, String> {
     let mut next = |field: &str| {
         args.next()
             .ok_or_else(|| format!("--purchase requires {field}"))
@@ -58,8 +47,8 @@ fn parse_purchase(
         .parse::<u32>()
         .map_err(|_| "invalid purchase ID")?;
     let name = next("NAME")?;
-    if name.trim().is_empty() {
-        return Err("purchase name must not be empty".into());
+    if name.trim().is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
+        return Err("purchase name must contain 1–120 printable characters".into());
     }
     let necessity = next("NECESSITY")?
         .parse::<u8>()
@@ -88,9 +77,10 @@ fn parse_purchase(
         ratings: Ratings::new(necessity, want)?,
         evidence: Evidence::new(consequence, alternative)?,
         timing: PurchaseTiming {
-            added,
+            added: Date::today_utc()?,
             price: None,
             needed_in,
+            lead_days: 0,
         },
     })
 }
@@ -99,18 +89,20 @@ fn run() -> Result<(), String> {
     let mut purchases = Vec::new();
     let mut weights = Weights::default();
     let mut as_of: Option<Date> = None;
+    let mut budget: Option<Price> = None;
     let mut added = HashMap::<u32, Date>::new();
     let mut prices = HashMap::<u32, Price>::new();
-    let today = Date::today_utc()?;
+    let mut leads = HashMap::<u32, u32>::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" => {
-                println!("Usage: purchase-priority [--weights NECESSITY,URGENCY,WANT] [--as-of YYYY-MM-DD] [--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE yes|no]... [--added ID YYYY-MM-DD]... [--price ID USD]...");
+                println!("Usage: purchase-priority [--weights N,U,W] [--as-of YYYY-MM-DD] [--budget USD] [--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE yes|no]... [--added ID YYYY-MM-DD]... [--price ID USD]... [--lead ID DAYS]...");
                 return Ok(());
             }
             "--as-of" => as_of = Some(args.next().ok_or("--as-of requires YYYY-MM-DD")?.parse()?),
-            "--purchase" => purchases.push(parse_purchase(&mut args, today)?),
+            "--budget" => budget = Some(args.next().ok_or("--budget requires USD")?.parse()?),
+            "--purchase" => purchases.push(parse_purchase(&mut args)?),
             "--added" => {
                 let id = args
                     .next()
@@ -139,6 +131,21 @@ fn run() -> Result<(), String> {
                     return Err("duplicate price".into());
                 }
             }
+            "--lead" => {
+                let id = args
+                    .next()
+                    .ok_or("--lead requires ID")?
+                    .parse::<u32>()
+                    .map_err(|_| "invalid purchase ID")?;
+                let days = args
+                    .next()
+                    .ok_or("--lead requires days")?
+                    .parse::<u32>()
+                    .map_err(|_| "invalid lead days")?;
+                if leads.insert(id, days).is_some() {
+                    return Err("duplicate lead days".into());
+                }
+            }
             "--weights" => {
                 let value = args.next().ok_or("--weights requires three integers")?;
                 let parts: Vec<&str> = value.split(',').collect();
@@ -151,28 +158,56 @@ fn run() -> Result<(), String> {
             _ => return Err(format!("unknown argument: {arg}")),
         }
     }
-    let as_of = as_of.unwrap_or(today);
+    let as_of = match as_of {
+        Some(date) => date,
+        None => Date::today_utc()?,
+    };
     for purchase in &mut purchases {
         purchase.timing.added = added.remove(&purchase.id).unwrap_or(as_of);
         purchase.timing.price = prices.remove(&purchase.id);
+        purchase.timing.lead_days = leads.remove(&purchase.id).unwrap_or(0);
     }
-    if !added.is_empty() || !prices.is_empty() {
-        return Err("added date or price refers to unknown purchase ID".into());
+    if !added.is_empty() || !prices.is_empty() || !leads.is_empty() {
+        return Err("added date, price or lead refers to unknown purchase ID".into());
     }
     let ranked = rank(&purchases, weights, as_of)?;
     println!("Ranked purchases:");
     for item in &ranked {
-        if !item.skipped {
-            print_ranked(item);
-        }
+        print_ranked(item);
     }
-    if ranked.iter().any(|item| item.skipped) {
-        println!("Skipped purchases:");
-        for item in &ranked {
-            if item.skipped {
-                print_ranked(item);
-            }
+    if let Some(budget) = budget {
+        let candidates: Vec<_> = ranked
+            .iter()
+            .map(|item| BudgetCandidate {
+                id: item.purchase.id,
+                cost_cents: item.purchase.timing.price.map(Price::cents),
+                skipped: item.skipped,
+                review: item.review,
+            })
+            .collect();
+        let plan = select(budget.cents(), &candidates)?;
+        println!("Budget allocation:");
+        for (item, line) in ranked.iter().zip(&plan.lines) {
+            let reason = match line.decision {
+                BudgetDecision::Selected { .. } => "Selected".to_string(),
+                BudgetDecision::DeferredInsufficientFunds {
+                    shortfall_cents, ..
+                } => format!(
+                    "Deferred: ${}.{:02} short",
+                    shortfall_cents / 100,
+                    shortfall_cents % 100
+                ),
+                BudgetDecision::DeferredMissingPrice => "Deferred: missing price".into(),
+                BudgetDecision::DeferredReview => "Deferred: review required".into(),
+                BudgetDecision::Skipped => "Skipped".into(),
+            };
+            println!("  {} — {reason}", item.purchase.name);
         }
+        println!(
+            "Remaining: ${}.{:02}",
+            plan.remaining_cents / 100,
+            plan.remaining_cents % 100
+        );
     }
     Ok(())
 }
