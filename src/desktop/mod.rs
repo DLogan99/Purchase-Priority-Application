@@ -19,6 +19,102 @@ const STRING_COLS: usize = 11;
 fn cs(s: &str) -> CString {
     CString::new(s.replace('\0', " ")).expect("NUL removed")
 }
+const THEME: &str = include_str!("theme.css");
+const CONTROL_MASK: u32 = 1 << 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Action {
+    Add,
+    Edit,
+    Remove,
+    Details,
+    Settings,
+    Save,
+    Reload,
+}
+
+const ACTION_GROUPS: [&[Action]; 3] = [
+    &[Action::Add, Action::Edit, Action::Remove],
+    &[Action::Details, Action::Settings],
+    &[Action::Save, Action::Reload],
+];
+
+impl Action {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Add => "Add",
+            Self::Edit => "Edit",
+            Self::Remove => "Remove",
+            Self::Details => "Score details",
+            Self::Settings => "Settings",
+            Self::Save => "Save",
+            Self::Reload => "Reload",
+        }
+    }
+
+    fn shortcut(self) -> Option<(u32, &'static str)> {
+        match self {
+            Self::Add => Some((b'n' as u32, "Ctrl+N")),
+            Self::Edit => Some((b'e' as u32, "Ctrl+E")),
+            Self::Save => Some((b's' as u32, "Ctrl+S")),
+            _ => None,
+        }
+    }
+
+    fn callback(self) -> unsafe extern "C" fn(Widget, Ptr) {
+        match self {
+            Self::Add => add_clicked,
+            Self::Edit => edit_clicked,
+            Self::Remove => remove_clicked,
+            Self::Details => details_clicked,
+            Self::Settings => settings_clicked,
+            Self::Save => save_clicked,
+            Self::Reload => reload_clicked,
+        }
+    }
+}
+
+unsafe fn style(widget: Widget, class: &str) {
+    gtk_style_context_add_class(gtk_widget_get_style_context(widget), cs(class).as_ptr());
+}
+
+unsafe fn theme_provider() -> Result<Ptr, String> {
+    let provider = gtk_css_provider_new();
+    let mut error = null_mut();
+    let loaded = gtk_css_provider_load_from_data(
+        provider,
+        THEME.as_ptr().cast(),
+        THEME.len() as isize,
+        &mut error,
+    );
+    if loaded == 0 {
+        let message = if error.is_null() {
+            "unknown CSS error".into()
+        } else {
+            CStr::from_ptr((*(error as *const GError)).message)
+                .to_string_lossy()
+                .into_owned()
+        };
+        if !error.is_null() {
+            g_error_free(error);
+        }
+        g_object_unref(provider);
+        return Err(format!("Cannot load the built-in desktop theme: {message}"));
+    }
+    Ok(provider)
+}
+
+unsafe fn install_theme() -> Result<(), String> {
+    let screen = gdk_screen_get_default();
+    if screen.is_null() {
+        return Err("Cannot find the desktop screen.".into());
+    }
+    let provider = theme_provider()?;
+    // GTK retains the provider for the screen.
+    gtk_style_context_add_provider_for_screen(screen, provider, 600);
+    g_object_unref(provider);
+    Ok(())
+}
 unsafe fn text(w: Widget) -> String {
     CStr::from_ptr(gtk_entry_get_text(w))
         .to_string_lossy()
@@ -34,22 +130,46 @@ unsafe fn label(s: &str) -> Widget {
     gtk_label_set_xalign(w, 0.0);
     w
 }
-unsafe fn button(
-    container: Widget,
-    name: &str,
-    callback: unsafe extern "C" fn(Widget, Ptr),
-    data: Ptr,
-) {
-    let w = gtk_button_new_with_label(cs(name).as_ptr());
+unsafe fn styled_label(s: &str, class: &str) -> Widget {
+    let w = label(s);
+    style(w, class);
+    w
+}
+unsafe fn section(g: Widget, row: i32, title: &str) {
+    gtk_grid_attach(g, styled_label(title, "ppa-section"), 0, row, 2, 1);
+}
+unsafe fn button(container: Widget, action: Action, accelerators: Ptr, data: Ptr) {
+    let w = gtk_button_new_with_label(cs(action.label()).as_ptr());
+    if action == Action::Add {
+        style(w, "primary-action");
+    }
+    let hint = action.shortcut().map_or_else(
+        || action.label().to_string(),
+        |(_, key)| format!("{} ({key})", action.label()),
+    );
+    gtk_widget_set_tooltip_text(w, cs(&hint).as_ptr());
+    bind_shortcut(w, action, accelerators);
     gtk_box_pack_start(container, w, 0, 0, 2);
     g_signal_connect_data(
         w,
         cs("clicked").as_ptr(),
-        callback as *const c_void,
+        action.callback() as *const c_void,
         data,
         None,
         0,
     );
+}
+unsafe fn bind_shortcut(widget: Widget, action: Action, accelerators: Ptr) {
+    if let Some((key, _)) = action.shortcut() {
+        gtk_widget_add_accelerator(
+            widget,
+            cs("clicked").as_ptr(),
+            accelerators,
+            key,
+            CONTROL_MASK,
+            1,
+        );
+    }
 }
 unsafe fn dialog(parent: Widget, title: &str, accept: &str) -> (Widget, Widget) {
     let d = gtk_dialog_new();
@@ -124,7 +244,9 @@ unsafe fn grid() -> Widget {
     g
 }
 unsafe fn field(g: Widget, row: i32, title: &str, w: Widget) {
-    gtk_grid_attach(g, label(title), 0, row, 1, 1);
+    let caption = label(title);
+    atk_object_set_name(gtk_widget_get_accessible(w), cs(title).as_ptr());
+    gtk_grid_attach(g, caption, 0, row, 1, 1);
     gtk_grid_attach(g, w, 1, row, 1, 1);
 }
 unsafe fn choice(values: &[&str], selected: u8) -> Widget {
@@ -177,6 +299,7 @@ struct App {
     store: Widget,
     view: Widget,
     summary: Widget,
+    empty_hint: Widget,
     dirty: bool,
 }
 fn initial() -> Result<SavedState, String> {
@@ -304,6 +427,7 @@ impl App {
             if self.dirty { "   |   Unsaved" } else { "" }
         );
         gtk_label_set_text(self.summary, cs(&summary).as_ptr());
+        gtk_widget_set_visible(self.empty_hint, ranks.is_empty() as i32);
         Ok(())
     }
     unsafe fn refresh(&mut self) {
@@ -413,35 +537,33 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
     let delay = choice(&DELAY, p.delay_consequence);
     let alternative = gtk_check_button_new_with_label(cs("Adequate alternative exists").as_ptr());
     gtk_toggle_button_set_active(alternative, p.adequate_alternative as i32);
-    field(g, 0, "Item", name);
-    field(g, 1, "Cost USD (blank if unknown)", price);
-    field(g, 2, "Days until needed (blank = none)", days);
-    field(g, 3, "Lead days", lead);
-    field(g, 4, "Delay consequence (evidence)", delay);
-    field(g, 5, "Alternative (evidence)", alternative);
-    gtk_grid_attach(
+    section(g, 0, "ITEM");
+    field(g, 1, "Item", name);
+    field(g, 2, "Cost USD (blank if unknown)", price);
+    section(g, 3, "TIMING");
+    field(g, 4, "Days until needed (blank = none)", days);
+    field(g, 5, "Lead days", lead);
+    section(g, 6, "EVIDENCE");
+    field(g, 7, "Delay consequence", delay);
+    field(g, 8, "Alternative", alternative);
+    section(
         g,
-        label("NECESSITY — residual disruption over 30 days; highest rating counts"),
-        0,
-        6,
-        2,
-        1,
+        9,
+        "NECESSITY — residual disruption; highest rating counts",
     );
     for (i, &widget) in needs.iter().enumerate() {
-        field(g, 7 + i as i32, ranking::NECESSITY_CATEGORIES[i], widget);
+        field(g, 10 + i as i32, ranking::NECESSITY_CATEGORIES[i], widget);
     }
-    gtk_grid_attach(
+    section(
         g,
-        label("WANT — discretionary satisfaction; highest rating counts"),
-        0,
-        13,
-        2,
-        1,
+        16,
+        "WANT — discretionary satisfaction; highest rating counts",
     );
     for (i, &widget) in wants.iter().enumerate() {
-        field(g, 14 + i as i32, ranking::WANT_CATEGORIES[i], widget);
+        field(g, 17 + i as i32, ranking::WANT_CATEGORIES[i], widget);
     }
     gtk_widget_show_all(d);
+    gtk_widget_grab_focus(name);
     loop {
         if gtk_dialog_run(d) != OK {
             break;
@@ -816,6 +938,7 @@ pub fn run() -> Result<(), String> {
                 "Cannot open a graphical display. Run from a Linux desktop session.".into(),
             );
         }
+        install_theme()?;
         let path = data_path()?;
         if path.as_os_str().is_empty() {
             return Err("Data file path is empty.".into());
@@ -832,9 +955,29 @@ pub fn run() -> Result<(), String> {
         let layout = gtk_box_new(1, 6);
         gtk_container_set_border_width(layout, 10);
         gtk_container_add(window, layout);
-        gtk_box_pack_start(layout, label("PURCHASE PRIORITY  /  REGISTER"), 0, 0, 2);
-        let toolbar = gtk_box_new(0, 4);
+        gtk_box_pack_start(
+            layout,
+            styled_label("PURCHASE PRIORITY  /  REGISTER", "ppa-heading"),
+            0,
+            0,
+            2,
+        );
+        let toolbar = gtk_box_new(0, 6);
+        style(toolbar, "ppa-toolbar");
         gtk_box_pack_start(layout, toolbar, 0, 0, 2);
+        let accelerators = gtk_accel_group_new();
+        gtk_window_add_accel_group(window, accelerators);
+        let hints = styled_label(
+            "Ctrl+N  Add     Ctrl+E  Edit     Ctrl+S  Save     Type in the register to find an item",
+            "ppa-hint",
+        );
+        gtk_box_pack_start(layout, hints, 0, 0, 2);
+        let empty_hint = styled_label(
+            "No purchases yet. Press Ctrl+N or choose Add to enter your first item.",
+            "ppa-section",
+        );
+        gtk_widget_set_no_show_all(empty_hint, 1);
+        gtk_box_pack_start(layout, empty_hint, 0, 0, 2);
         let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
         gtk_scrolled_window_set_policy(scroll, 1, 1);
         gtk_box_pack_start(layout, scroll, 1, 1, 0);
@@ -846,6 +989,7 @@ pub fn run() -> Result<(), String> {
         let store = gtk_list_store_newv(STRING_COLS as i32, types.as_mut_ptr());
         let view = gtk_tree_view_new_with_model(store);
         gtk_tree_view_set_grid_lines(view, 3);
+        gtk_tree_view_set_search_column(view, 1);
         let titles = [
             "ID",
             "Item",
@@ -864,6 +1008,15 @@ pub fn run() -> Result<(), String> {
             let cell = gtk_cell_renderer_text_new();
             gtk_tree_view_column_set_title(col, cs(title).as_ptr());
             gtk_tree_view_column_pack_start(col, cell, 1);
+            if matches!(i, 0 | 6 | 7 | 8 | 9) {
+                gtk_tree_view_column_set_alignment(col, 1.0);
+                g_object_set(
+                    cell,
+                    cs("xalign").as_ptr(),
+                    1.0_f64,
+                    null_mut::<std::ffi::c_char>(),
+                );
+            }
             gtk_tree_view_column_add_attribute(col, cell, cs("text").as_ptr(), i as i32);
             gtk_tree_view_append_column(view, col);
         }
@@ -879,19 +1032,20 @@ pub fn run() -> Result<(), String> {
             store,
             view,
             summary,
+            empty_hint,
             dirty: false,
         }));
-        for (name, callback) in [
-            ("Add", add_clicked as unsafe extern "C" fn(Widget, Ptr)),
-            ("Edit", edit_clicked),
-            ("Remove", remove_clicked),
-            ("Score details", details_clicked),
-            ("Settings", settings_clicked),
-            ("Save", save_clicked),
-            ("Reload", reload_clicked),
-        ] {
-            button(toolbar, name, callback, app.cast());
+        for (index, group) in ACTION_GROUPS.iter().enumerate() {
+            if index > 0 {
+                gtk_box_pack_start(toolbar, gtk_separator_new(1), 0, 0, 3);
+            }
+            let buttons = gtk_box_new(0, 2);
+            gtk_box_pack_start(toolbar, buttons, 0, 0, 0);
+            for &action in *group {
+                button(buttons, action, accelerators, app.cast());
+            }
         }
+        g_object_unref(accelerators);
         g_signal_connect_data(
             window,
             cs("delete-event").as_ptr(),
@@ -910,8 +1064,82 @@ pub fn run() -> Result<(), String> {
         );
         (*app).refresh();
         gtk_widget_show_all(window);
+        gtk_widget_grab_focus(view);
         gtk_main();
         drop(Box::from_raw(app));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn verify_gtk_ui() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    unsafe extern "C" fn count_click(_: Widget, data: Ptr) {
+        (*(data as *const AtomicUsize)).fetch_add(1, Ordering::SeqCst);
+    }
+
+    unsafe {
+        assert_ne!(
+            gtk_init_check(null_mut(), null_mut()),
+            0,
+            "X11 display required"
+        );
+        install_theme().unwrap();
+        let window = gtk_window_new(0);
+        let container = gtk_box_new(0, 2);
+        gtk_container_add(window, container);
+        let group = gtk_accel_group_new();
+        gtk_window_add_accel_group(window, group);
+        let counts = [
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+        ];
+        let actions = [Action::Add, Action::Edit, Action::Save];
+        for (action, count) in actions.into_iter().zip(&counts) {
+            let widget = gtk_button_new_with_label(cs(action.label()).as_ptr());
+            gtk_box_pack_start(container, widget, 0, 0, 0);
+            bind_shortcut(widget, action, group);
+            g_signal_connect_data(
+                widget,
+                cs("clicked").as_ptr(),
+                count_click as *const c_void,
+                (count as *const AtomicUsize).cast_mut().cast(),
+                None,
+                0,
+            );
+        }
+        gtk_widget_show_all(window);
+        for (index, action) in actions.into_iter().enumerate() {
+            let (key, _) = action.shortcut().unwrap();
+            assert_ne!(gtk_accel_groups_activate(window, key, CONTROL_MASK), 0);
+            assert_eq!(counts[index].load(Ordering::SeqCst), 1);
+        }
+        assert_eq!(gtk_accel_groups_activate(window, b'n' as u32, 0), 0);
+        // Destroy the widgets while the callback data is still alive.
+        gtk_widget_destroy(window);
+        g_object_unref(group);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shortcut_hints_match_unique_actions() {
+        let shortcuts: Vec<_> = super::ACTION_GROUPS
+            .iter()
+            .flat_map(|group| group.iter())
+            .filter_map(|action| action.shortcut().map(|(key, hint)| (*action, key, hint)))
+            .collect();
+        assert_eq!(
+            shortcuts,
+            vec![
+                (super::Action::Add, b'n' as u32, "Ctrl+N"),
+                (super::Action::Edit, b'e' as u32, "Ctrl+E"),
+                (super::Action::Save, b's' as u32, "Ctrl+S"),
+            ]
+        );
     }
 }

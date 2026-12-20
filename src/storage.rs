@@ -484,3 +484,57 @@ pub fn save(path: &Path, state: &SavedState) -> Result<u64, String> {
     }
     result.map(|_| revision)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PURCHASE: &str = "purchase\t1\tBoots\t5\t2\t4\tfalse\t2026-12-01\t10\t2\t12000\n";
+
+    #[test]
+    fn legacy_versions_preserve_scalar_ratings() {
+        let fixtures = [
+            format!("PPA\t1\nweights\t50\t30\t20\nbudget\t15000\n{PURCHASE}"),
+            format!("PPA\t2\nweights\t50\t30\t20\nbudget\t15000\nas_of\t2026-12-12\n{PURCHASE}"),
+            format!("PPA\t3\nweights\t50\t30\t20\nbudget\t15000\nas_of\t2026-12-12\nrevision\t7\nfollow_today\tfalse\n{PURCHASE}"),
+        ];
+        for fixture in fixtures {
+            let state = deserialize(&fixture).unwrap();
+            let purchase = &state.purchases[0];
+            assert_eq!(purchase.necessity, [0, 0, 0, 0, 0, 5]);
+            assert_eq!(purchase.want, [0, 0, 0, 0, 0, 2]);
+            assert_eq!(purchase.price_cents, Some(12000));
+            assert_eq!(deserialize(&serialize(&state).unwrap()).unwrap(), state);
+        }
+    }
+
+    #[test]
+    fn saving_migrates_a_snapshot_and_rejects_stale_writes() {
+        let dir = std::env::temp_dir().join(format!(
+            "ppa-storage-test-{}-{}",
+            std::process::id(),
+            TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("state.ppa");
+        let fixture = format!("PPA\t3\nweights\t50\t30\t20\nbudget\t15000\nas_of\t2026-12-12\nrevision\t7\nfollow_today\tfalse\n{PURCHASE}");
+        fs::write(&path, fixture).unwrap();
+        let mut state = load(&path).unwrap();
+        let stale = state.clone();
+        state.purchases[0].necessity[0] = 3;
+        state.revision = save(&path, &state).unwrap();
+        assert_eq!(state.revision, 8);
+        assert!(fs::read_to_string(&path).unwrap().starts_with(HEADER));
+        assert_eq!(load(&path).unwrap(), state);
+        assert!(save(&path, &stale).is_err());
+        assert_eq!(load(&path).unwrap(), state);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn invalid_category_data_is_rejected() {
+        assert!(read_categories("0,1,2", 4).is_err());
+        let invalid = "PPA\t4\nweights\t50\t30\t20\nbudget\t-\nas_of\t2026-12-12\nrevision\t0\nfollow_today\tfalse\npurchase\t1\tBoots\t0,0,0,0,0,6\t0,0,0,0,0,0\t0\tfalse\t2026-12-01\t-\t0\t-\n";
+        assert!(deserialize(invalid).is_err());
+    }
+}

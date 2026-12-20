@@ -1,0 +1,75 @@
+/* Embedded GTK 3 theme. High contrast is maintained for text and selection. */
+window, dialog, .background {
+  background-color: #1b241a;
+  color: #f1f4e7;
+  font-family: "DejaVu Sans", sans-serif;
+  font-size: 13px;
+}
+label { color: #f1f4e7; }
+.ppa-heading {
+  color: #f3f5e8;
+  font-size: 18px;
+  font-weight: bold;
+}
+.ppa-hint { color: #c5cfaf; }
+.ppa-section {
+  color: #d9e5a6;
+  font-weight: bold;
+  background-color: #293522;
+  padding: 5px;
+}
+.ppa-toolbar { background-color: #253120; padding: 5px; }
+button, entry, combobox button {
+  color: #f1f4e7;
+  background-image: none;
+  background-color: #34432c;
+  border: 1px solid #738265;
+  border-radius: 2px;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 5px 9px;
+}
+button:hover, combobox button:hover { background-color: #445735; }
+button:active, button:checked { background-color: #4e613d; }
+button.primary-action {
+  color: #11180d;
+  background-color: #c3d184;
+  border-color: #dbe7a7;
+  font-weight: bold;
+}
+entry, textview, textview text {
+  color: #f1f4e7;
+  background-color: #202b1c;
+}
+menu, menuitem, popover {
+  color: #f1f4e7;
+  background-color: #293522;
+}
+menuitem:hover, menuitem:selected {
+  color: #11180d;
+  background-color: #c3d184;
+}
+treeview.view {
+  color: #f1f4e7;
+  background-color: #222d1e;
+}
+treeview.view:selected, treeview.view:selected:focus {
+  color: #11180d;
+  background-color: #c3d184;
+}
+treeview header button {
+  color: #f3f5e8;
+  background-image: none;
+  background-color: #39492f;
+  border: 1px solid #728064;
+  border-radius: 0;
+  font-weight: bold;
+  padding: 5px;
+}
+button:focus, entry:focus, combobox:focus, treeview.view:focus {
+  outline-color: #e1edaa;
+  outline-style: solid;
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+separator { background-color: #738265; }

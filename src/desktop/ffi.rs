@@ -12,6 +12,13 @@ pub struct TreeIter {
     pub user_data3: Ptr,
 }
 
+#[repr(C)]
+pub struct GError {
+    pub domain: c_uint,
+    pub code: c_int,
+    pub message: *mut c_char,
+}
+
 #[link(name = "libgtk-3.so.0", kind = "dylib", modifiers = "+verbatim")]
 extern "C" {
     pub fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> c_int;
@@ -25,6 +32,37 @@ extern "C" {
     pub fn gtk_window_set_position(window: Widget, position: c_int);
     pub fn gtk_widget_show_all(widget: Widget);
     pub fn gtk_widget_destroy(widget: Widget);
+    pub fn gtk_widget_get_style_context(widget: Widget) -> Ptr;
+    pub fn gtk_widget_get_accessible(widget: Widget) -> Ptr;
+    pub fn gtk_style_context_add_class(context: Ptr, class_name: *const c_char);
+    pub fn gtk_css_provider_new() -> Ptr;
+    pub fn gtk_css_provider_load_from_data(
+        provider: Ptr,
+        data: *const c_char,
+        length: isize,
+        error: *mut Ptr,
+    ) -> c_int;
+    pub fn gtk_style_context_add_provider_for_screen(screen: Ptr, provider: Ptr, priority: c_uint);
+    pub fn gtk_widget_set_tooltip_text(widget: Widget, text: *const c_char);
+    pub fn gtk_widget_set_no_show_all(widget: Widget, no_show_all: c_int);
+    pub fn gtk_widget_set_visible(widget: Widget, visible: c_int);
+    pub fn gtk_widget_grab_focus(widget: Widget);
+    pub fn gtk_widget_add_accelerator(
+        widget: Widget,
+        signal: *const c_char,
+        group: Ptr,
+        key: c_uint,
+        modifiers: c_uint,
+        flags: c_uint,
+    );
+    pub fn gtk_accel_group_new() -> Ptr;
+    pub fn gtk_window_add_accel_group(window: Widget, group: Ptr);
+    #[cfg(test)]
+    #[allow(dead_code)]
+    pub fn gtk_accel_groups_activate(object: Ptr, key: c_uint, modifiers: c_uint) -> c_int;
+    pub fn gtk_separator_new(orientation: c_int) -> Widget;
+    pub fn gtk_tree_view_set_search_column(view: Widget, column: c_int);
+    pub fn gtk_tree_view_column_set_alignment(column: Widget, alignment: f32);
     pub fn gtk_container_add(container: Widget, widget: Widget);
     pub fn gtk_container_set_border_width(container: Widget, width: c_uint);
     pub fn gtk_box_new(orientation: c_int, spacing: c_int) -> Widget;
@@ -103,10 +141,21 @@ extern "C" {
     pub fn gtk_tree_model_get(model: Widget, iter: *mut TreeIter, ...);
 }
 
+#[link(name = "libgdk-3.so.0", kind = "dylib", modifiers = "+verbatim")]
+extern "C" {
+    pub fn gdk_screen_get_default() -> Ptr;
+}
+
+#[link(name = "libatk-1.0.so.0", kind = "dylib", modifiers = "+verbatim")]
+extern "C" {
+    pub fn atk_object_set_name(object: Ptr, name: *const c_char);
+}
+
 #[link(name = "libgobject-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
 extern "C" {
     pub fn g_type_from_name(name: *const c_char) -> GType;
     pub fn g_object_unref(object: Ptr);
+    pub fn g_object_set(object: Ptr, first_property: *const c_char, ...);
     pub fn g_signal_connect_data(
         instance: Ptr,
         signal: *const c_char,
@@ -119,6 +168,7 @@ extern "C" {
 
 #[link(name = "libglib-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
 extern "C" {
+    pub fn g_error_free(error: Ptr);
     pub fn g_free(ptr: Ptr);
     pub fn g_date_time_new_now_local() -> Ptr;
     pub fn g_date_time_format(datetime: Ptr, format: *const c_char) -> *mut c_char;

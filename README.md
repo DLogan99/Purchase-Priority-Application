@@ -2,7 +2,7 @@
 
 A local Rust application for ranking purchases, explaining priorities and allocating a budget.
 
-Alpha v2 adds guided category scoring. See [the Alpha v2 notes](Context/Alpha-v2.md).
+Alpha v3 refines the offline desktop interface. See [Alpha v3 notes](Context/Alpha-v3.md) and [Alpha v2 scoring notes](Context/Alpha-v2.md).
 
 ## Linux desktop application
 
@@ -19,9 +19,9 @@ The application opens a native window. It works offline after download and needs
 
 ## Use the application
 
-1. Choose **Add** to enter a purchase in the dialog. Use **Edit** or **Remove** to change the register.
+1. Choose **Add** or press **Ctrl+N** to enter a purchase. Select a row and use **Edit** or **Ctrl+E** to change it. Use **Remove** to delete it.
 2. Choose **Settings** to set an optional USD budget, weights and reference date. Rankings update automatically.
-3. Save locally to keep the register, settings and budget. The application restores the saved state when it starts. The app prompts to save unsaved changes on exit.
+3. Choose **Save** or press **Ctrl+S** to keep the register, settings and budget. The application restores the saved state when it starts. The app prompts to save unsaved changes on exit.
 
 The default data file is `$XDG_DATA_HOME/ppa/state.ppa` when `XDG_DATA_HOME` is an absolute path, otherwise `$HOME/.local/share/ppa/state.ppa`. Set `PPA_DATA_FILE` to override it.
 
@@ -78,6 +78,6 @@ The CLI accepts repeated `--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE y
 
 ## Development and releases
 
-The toolchain is pinned and `Cargo.lock` is committed. Linux source builds need the GTK 3 runtime libraries. Use `cargo check --locked` for a compile check. Follow `AGENTS.md` for testing and review approvals.
+The toolchain is pinned and `Cargo.lock` is committed. Linux source builds need the GTK 3 runtime libraries. Use `cargo check --locked` for a compile check and `cargo test --locked` for the approved regression tests. Run the GTK keyboard check on Linux with `xvfb-run -a env PPA_GTK_INTEGRATION=1 cargo test --locked --test gtk_keyboard`. Follow `AGENTS.md` for testing and review approvals.
 
 After merging the release workflow, push a version tag such as `v0.1.0-alpha.1`. GitHub Actions builds the Linux AppImage and attaches it to the release. Hyphenated tags are prereleases. Re-running the workflow replaces matching assets.
