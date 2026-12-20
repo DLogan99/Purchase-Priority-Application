@@ -2,7 +2,16 @@
 name = "purchase-priority"
 version = "0.1.0"
 edition = "2021"
-default-run = "purchase-priority"
+autobins = false
+default-run = "ppa-desktop"
 publish = false
+
+[[bin]]
+name = "ppa-desktop"
+path = "src/bin/ppa-desktop.rs"
+
+[[bin]]
+name = "purchase-priority"
+path = "src/main.rs"
 
 [dependencies]

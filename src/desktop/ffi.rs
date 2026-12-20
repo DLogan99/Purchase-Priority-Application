@@ -1,0 +1,124 @@
+use std::ffi::{c_char, c_int, c_uint, c_void};
+
+pub type Widget = *mut c_void;
+pub type Ptr = *mut c_void;
+pub type GType = usize;
+
+#[repr(C)]
+pub struct TreeIter {
+    pub stamp: c_int,
+    pub user_data: Ptr,
+    pub user_data2: Ptr,
+    pub user_data3: Ptr,
+}
+
+#[link(name = "libgtk-3.so.0", kind = "dylib", modifiers = "+verbatim")]
+extern "C" {
+    pub fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> c_int;
+    pub fn gtk_main();
+    pub fn gtk_main_quit();
+    pub fn gtk_window_new(kind: c_int) -> Widget;
+    pub fn gtk_window_set_title(window: Widget, title: *const c_char);
+    pub fn gtk_window_set_default_size(window: Widget, width: c_int, height: c_int);
+    pub fn gtk_window_set_transient_for(window: Widget, parent: Widget);
+    pub fn gtk_window_set_modal(window: Widget, modal: c_int);
+    pub fn gtk_window_set_position(window: Widget, position: c_int);
+    pub fn gtk_widget_show_all(widget: Widget);
+    pub fn gtk_widget_destroy(widget: Widget);
+    pub fn gtk_container_add(container: Widget, widget: Widget);
+    pub fn gtk_container_set_border_width(container: Widget, width: c_uint);
+    pub fn gtk_box_new(orientation: c_int, spacing: c_int) -> Widget;
+    pub fn gtk_box_pack_start(
+        container: Widget,
+        child: Widget,
+        expand: c_int,
+        fill: c_int,
+        padding: c_uint,
+    );
+    pub fn gtk_box_pack_end(
+        container: Widget,
+        child: Widget,
+        expand: c_int,
+        fill: c_int,
+        padding: c_uint,
+    );
+    pub fn gtk_button_new_with_label(label: *const c_char) -> Widget;
+    pub fn gtk_label_new(text: *const c_char) -> Widget;
+    pub fn gtk_label_set_text(label: Widget, text: *const c_char);
+    pub fn gtk_label_set_xalign(label: Widget, alignment: f32);
+    pub fn gtk_entry_new() -> Widget;
+    pub fn gtk_entry_set_text(entry: Widget, text: *const c_char);
+    pub fn gtk_entry_get_text(entry: Widget) -> *const c_char;
+    pub fn gtk_entry_set_max_length(entry: Widget, max: c_int);
+    pub fn gtk_combo_box_text_new() -> Widget;
+    pub fn gtk_combo_box_text_append_text(combo: Widget, text: *const c_char);
+    pub fn gtk_combo_box_set_active(combo: Widget, index: c_int);
+    pub fn gtk_combo_box_get_active(combo: Widget) -> c_int;
+    pub fn gtk_check_button_new_with_label(label: *const c_char) -> Widget;
+    pub fn gtk_toggle_button_set_active(button: Widget, active: c_int);
+    pub fn gtk_toggle_button_get_active(button: Widget) -> c_int;
+    pub fn gtk_grid_new() -> Widget;
+    pub fn gtk_grid_set_row_spacing(grid: Widget, spacing: c_uint);
+    pub fn gtk_grid_set_column_spacing(grid: Widget, spacing: c_uint);
+    pub fn gtk_grid_attach(
+        grid: Widget,
+        child: Widget,
+        left: c_int,
+        top: c_int,
+        width: c_int,
+        height: c_int,
+    );
+    pub fn gtk_dialog_new() -> Widget;
+    pub fn gtk_dialog_get_content_area(dialog: Widget) -> Widget;
+    pub fn gtk_dialog_add_button(dialog: Widget, text: *const c_char, response: c_int) -> Widget;
+    pub fn gtk_dialog_set_default_response(dialog: Widget, response: c_int);
+    pub fn gtk_dialog_run(dialog: Widget) -> c_int;
+    pub fn gtk_scrolled_window_new(horizontal: Ptr, vertical: Ptr) -> Widget;
+    pub fn gtk_scrolled_window_set_policy(window: Widget, horizontal: c_int, vertical: c_int);
+    pub fn gtk_list_store_newv(columns: c_int, types: *mut GType) -> Widget;
+    pub fn gtk_list_store_clear(store: Widget);
+    pub fn gtk_list_store_append(store: Widget, iter: *mut TreeIter);
+    pub fn gtk_list_store_set(store: Widget, iter: *mut TreeIter, ...);
+    pub fn gtk_tree_view_new_with_model(model: Widget) -> Widget;
+    pub fn gtk_tree_view_column_new() -> Widget;
+    pub fn gtk_tree_view_column_set_title(column: Widget, title: *const c_char);
+    pub fn gtk_tree_view_column_pack_start(column: Widget, cell: Widget, expand: c_int);
+    pub fn gtk_tree_view_column_add_attribute(
+        column: Widget,
+        cell: Widget,
+        attribute: *const c_char,
+        model_column: c_int,
+    );
+    pub fn gtk_tree_view_append_column(view: Widget, column: Widget) -> c_int;
+    pub fn gtk_tree_view_set_grid_lines(view: Widget, grid_lines: c_int);
+    pub fn gtk_cell_renderer_text_new() -> Widget;
+    pub fn gtk_tree_view_get_selection(view: Widget) -> Widget;
+    pub fn gtk_tree_selection_get_selected(
+        selection: Widget,
+        model: *mut Widget,
+        iter: *mut TreeIter,
+    ) -> c_int;
+    pub fn gtk_tree_model_get(model: Widget, iter: *mut TreeIter, ...);
+}
+
+#[link(name = "libgobject-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
+extern "C" {
+    pub fn g_type_from_name(name: *const c_char) -> GType;
+    pub fn g_object_unref(object: Ptr);
+    pub fn g_signal_connect_data(
+        instance: Ptr,
+        signal: *const c_char,
+        handler: *const c_void,
+        data: Ptr,
+        destroy: Option<unsafe extern "C" fn(Ptr, Ptr)>,
+        flags: c_uint,
+    ) -> u64;
+}
+
+#[link(name = "libglib-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
+extern "C" {
+    pub fn g_free(ptr: Ptr);
+    pub fn g_date_time_new_now_local() -> Ptr;
+    pub fn g_date_time_format(datetime: Ptr, format: *const c_char) -> *mut c_char;
+    pub fn g_date_time_unref(datetime: Ptr);
+}

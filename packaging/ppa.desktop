@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Purchase Priority Application
+Comment=Offline purchase prioritization
+Exec=ppa-desktop
+Icon=ppa
+Terminal=false
+Categories=Office;
