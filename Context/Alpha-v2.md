@@ -16,6 +16,10 @@ Delay consequence and adequate alternatives remain evidence. Zero N and W with n
 
 These scales, weights and time bands are provisional design choices. [HM Treasury MCDA guidance](https://www.gov.uk/government/publications/green-book-supplementary-guidance-use-of-multi-criteria-decision-analysis/use-of-multi-criteria-decision-analysis-in-options-appraisal-of-economic-cases) supports explicit scales and consideration of overlap. [OpenStax consumer choices](https://openstax.org/books/principles-microeconomics-3e/pages/6-key-concepts-and-summary) provides conceptual background.
 
+## Recommendations
+
+The register shows Buy now, Wait, Avoid or Review independently of budget allocation. Buy now requires N of 4–5 or N of at least 2 with U of 4–5. Other beneficial items wait. Zero N and W means Avoid unless positive delay evidence calls for Review. When a configured budget defers an item for cost or a missing price, its recommendation becomes Wait. Only intrinsic Buy now candidates reserve budget funds. The separate budget column explains allocation. These are provisional rules for Alpha v2.
+
 ## Storage
 
 Version 4 stores category ratings. Earlier snapshots retain their original scores by placing each legacy rating in the corresponding Other category. Review those values when editing an older item.

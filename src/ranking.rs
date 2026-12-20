@@ -148,10 +148,55 @@ impl ScoreBreakdown {
     }
 }
 
+/// A provisional recommendation independent of available budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recommendation {
+    BuyNow,
+    Wait,
+    Avoid,
+    Review,
+}
+
+impl Recommendation {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::BuyNow => "Buy now",
+            Self::Wait => "Wait",
+            Self::Avoid => "Avoid",
+            Self::Review => "Review",
+        }
+    }
+
+    pub fn reason(self) -> &'static str {
+        match self {
+            Self::BuyNow => "Necessity is 4–5, or necessity is at least 2 and urgency is 4–5.",
+            Self::Wait => "Some benefit exists, but the buy-now threshold is not met.",
+            Self::Avoid => "Necessity, want and delay consequence are all zero.",
+            Self::Review => "Delay consequence is positive while necessity and want are zero.",
+        }
+    }
+
+    fn from_ratings(ratings: Ratings, urgency: u8, evidence: Evidence) -> Self {
+        let necessity = ratings.necessity();
+        if necessity == 0 && ratings.want() == 0 {
+            if evidence.delay_consequence > 0 {
+                Self::Review
+            } else {
+                Self::Avoid
+            }
+        } else if necessity >= 4 || (necessity >= 2 && urgency >= 4) {
+            Self::BuyNow
+        } else {
+            Self::Wait
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct RankedPurchase<'a> {
     pub purchase: &'a Purchase,
     pub score: u64,
+    pub recommendation: Recommendation,
     pub breakdown: ScoreBreakdown,
     pub age_days: u32,
     pub days_until_needed: Option<u32>,
@@ -180,6 +225,11 @@ pub fn rank(
         ranked.push(RankedPurchase {
             purchase,
             score: breakdown.total(),
+            recommendation: Recommendation::from_ratings(
+                purchase.ratings,
+                urgency,
+                purchase.evidence,
+            ),
             breakdown,
             age_days: purchase.timing.age_days(as_of),
             days_until_needed: purchase.timing.days_until_needed(as_of),

@@ -14,7 +14,7 @@ use std::{
 
 const OK: i32 = 1;
 const CANCEL: i32 = 0;
-const STRING_COLS: usize = 10;
+const STRING_COLS: usize = 11;
 
 fn cs(s: &str) -> CString {
     CString::new(s.replace('\0', " ")).expect("NUL removed")
@@ -214,6 +214,7 @@ fn decision_text(d: BudgetDecision) -> String {
             shortfall_cents, ..
         } => format!("DEFER ${} short", money(shortfall_cents)),
         BudgetDecision::DeferredMissingPrice => "PRICE NEEDED".into(),
+        BudgetDecision::DeferredPriority => "WAIT · PRIORITY".into(),
         BudgetDecision::DeferredReview => "REVIEW".into(),
         BudgetDecision::Skipped => "SKIP".into(),
     }
@@ -238,8 +239,7 @@ impl App {
             .map(|r| BudgetCandidate {
                 id: r.purchase.id,
                 cost_cents: r.purchase.timing.price.map(Price::cents),
-                skipped: r.skipped,
-                review: r.review,
+                recommendation: r.recommendation,
             })
             .collect();
         let plan = self
@@ -262,18 +262,16 @@ impl App {
             let status = plan
                 .as_ref()
                 .map(|p| decision_text(p.lines[i].decision))
-                .unwrap_or_else(|| {
-                    if r.skipped {
-                        "SKIP".into()
-                    } else if r.review {
-                        "REVIEW".into()
-                    } else {
-                        "—".into()
-                    }
-                });
+                .unwrap_or_else(|| "No budget".into());
             let values = [
                 r.purchase.id.to_string(),
                 r.purchase.name.clone(),
+                plan.as_ref()
+                    .map_or(r.recommendation, |p| {
+                        budget::constrain_recommendation(r.recommendation, p.lines[i].decision)
+                    })
+                    .label()
+                    .into(),
                 r.purchase.timing.added.to_string(),
                 price,
                 needed,
@@ -748,22 +746,17 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
             .days_until_action
             .map(|d| format!("{d} days"))
             .unwrap_or_else(|| "No deadline".into());
-        let status = if r.review {
-            "Review evidence before selecting".into()
-        } else if r.skipped {
-            "Skip: no necessity or want".into()
-        } else if let Some(budget) = state.budget_cents {
+        let budget_decision = if let Some(budget) = state.budget_cents {
             let candidates: Vec<_> = ranked
                 .iter()
                 .map(|r| BudgetCandidate {
                     id: r.purchase.id,
                     cost_cents: r.purchase.timing.price.map(Price::cents),
-                    skipped: r.skipped,
-                    review: r.review,
+                    recommendation: r.recommendation,
                 })
                 .collect();
             let plan = budget::select(budget, &candidates)?;
-            decision_text(
+            Some(
                 plan.lines
                     .iter()
                     .find(|l| l.id == id)
@@ -771,7 +764,16 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
                     .decision,
             )
         } else {
-            "No budget set".into()
+            None
+        };
+        let recommendation = budget_decision.map_or(r.recommendation, |decision| {
+            budget::constrain_recommendation(r.recommendation, decision)
+        });
+        let status = budget_decision.map_or_else(|| "No budget set".into(), decision_text);
+        let explanation = if recommendation != r.recommendation {
+            "Budget allocation overrides the initial recommendation."
+        } else {
+            r.recommendation.reason()
         };
         let evidence = state
             .purchases
@@ -785,13 +787,16 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
             .map(|d| format!("{d} days from entry"))
             .unwrap_or_else(|| "No deadline".into());
         Ok(format!(
-            "{}\n\nNECESSITY (highest category = {})\n{}\n\nWANT (highest category = {})\n{}\n* Highest nonzero category; ties share the maximum.\n\nSCORE\nNecessity  {} × {} = {}\nUrgency     {} × {} = {}\nWant         {} × {} = {}\nTotal score  {}\n\nTIMING\nNeeded: {}\nAge: {} days\nLead: {} days\nTime until action: {}\n\nDelay consequence  {}/5\nAdequate alternative  {}\nBudget decision  {}",
+            "{}\n\nNECESSITY (highest category = {})\n{}\n\nWANT (highest category = {})\n{}\n* Highest nonzero category; ties share the maximum.\n\nSCORE\nNecessity  {} × {} = {}\nUrgency     {} × {} = {}\nWant         {} × {} = {}\nTotal score  {}\n\nTIMING\nNeeded: {}\nAge: {} days\nLead: {} days\nTime until action: {}\n\nDelay consequence  {}/5\nAdequate alternative  {}\nRecommendation  {}
+{}
+Budget allocation  {}",
             r.purchase.name, b.necessity.rating, necessity, b.want.rating, want,
             b.necessity.rating, b.necessity.weight, b.necessity.value,
             b.urgency.rating, b.urgency.weight, b.urgency.value,
             b.want.rating, b.want.weight, b.want.value, r.score, needed,
             r.age_days, evidence.lead_days, action, evidence.delay_consequence,
-            if evidence.adequate_alternative { "Yes" } else { "No" }, status
+            if evidence.adequate_alternative { "Yes" } else { "No" },
+            recommendation.label(), explanation, status
         ))
     })();
     match result {
@@ -842,7 +847,17 @@ pub fn run() -> Result<(), String> {
         let view = gtk_tree_view_new_with_model(store);
         gtk_tree_view_set_grid_lines(view, 3);
         let titles = [
-            "ID", "Item", "Added", "Cost", "Needed", "N", "U", "W", "Score", "Decision",
+            "ID",
+            "Item",
+            "Recommendation",
+            "Added",
+            "Cost",
+            "Needed",
+            "N",
+            "U",
+            "W",
+            "Score",
+            "Budget",
         ];
         for (i, title) in titles.iter().enumerate() {
             let col = gtk_tree_view_column_new();
