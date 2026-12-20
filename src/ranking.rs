@@ -1,4 +1,4 @@
-use crate::timing::{Date, DateAdjustment, PurchaseTiming};
+use crate::timing::{Date, PurchaseTiming};
 use std::collections::HashSet;
 
 /// Necessity and want are entered by the user. Urgency is derived from time until needed.
@@ -52,10 +52,6 @@ impl Weights {
             urgency,
             want,
         })
-    }
-
-    fn max_score(self) -> u64 {
-        5 * (u64::from(self.necessity) + u64::from(self.urgency) + u64::from(self.want))
     }
 
     fn explain(self, ratings: Ratings, urgency: u8) -> ScoreBreakdown {
@@ -121,13 +117,14 @@ pub struct RankedPurchase<'a> {
     pub purchase: &'a Purchase,
     pub score: u64,
     pub breakdown: ScoreBreakdown,
-    pub date_adjustment: DateAdjustment,
+    pub age_days: u32,
     pub days_until_needed: Option<u32>,
+    pub days_until_action: Option<u32>,
     pub skipped: bool,
     pub review: bool,
 }
 
-/// Recommend non-skipped purchases first, then sort by score and ascending ID.
+/// Recommend non-skipped purchases first, then score, oldest added date and ID.
 pub fn rank(
     purchases: &[Purchase],
     weights: Weights,
@@ -141,16 +138,16 @@ pub fn rank(
         }
         let urgency = purchase.timing.urgency(as_of);
         let breakdown = weights.explain(purchase.ratings, urgency);
-        let date_adjustment = purchase.timing.adjustment(as_of, weights.max_score());
         let no_need_or_want = purchase.ratings.necessity == 0 && purchase.ratings.want == 0;
         let skipped = no_need_or_want && purchase.evidence.delay_consequence == 0;
         let review = no_need_or_want && purchase.evidence.delay_consequence > 0;
         ranked.push(RankedPurchase {
             purchase,
-            score: breakdown.total().saturating_sub(date_adjustment.penalty),
+            score: breakdown.total(),
             breakdown,
-            date_adjustment,
+            age_days: purchase.timing.age_days(as_of),
             days_until_needed: purchase.timing.days_until_needed(as_of),
+            days_until_action: purchase.timing.days_until_action(as_of),
             skipped,
             review,
         });
@@ -159,6 +156,7 @@ pub fn rank(
         left.skipped
             .cmp(&right.skipped)
             .then_with(|| right.score.cmp(&left.score))
+            .then_with(|| left.purchase.timing.added.cmp(&right.purchase.timing.added))
             .then_with(|| left.purchase.id.cmp(&right.purchase.id))
     });
     Ok(ranked)

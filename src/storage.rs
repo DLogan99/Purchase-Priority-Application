@@ -1,0 +1,466 @@
+//! Versioned local snapshots. Loading validates the entire snapshot before returning it.
+
+use std::collections::HashSet;
+use std::ffi::OsString;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const HEADER: &str = "PPA\t3";
+const V2_HEADER: &str = "PPA\t2";
+const V1_HEADER: &str = "PPA\t1";
+const MAX_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_PURCHASES: usize = 10_000;
+static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedState {
+    pub revision: u64,
+    pub weights: [u32; 3],
+    pub budget_cents: Option<u64>,
+    pub as_of: String,
+    pub follow_today: bool,
+    pub purchases: Vec<SavedPurchase>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedPurchase {
+    pub id: u32,
+    pub name: String,
+    pub necessity: u8,
+    pub want: u8,
+    pub delay_consequence: u8,
+    pub adequate_alternative: bool,
+    pub added: String,
+    pub needed_in: Option<u32>,
+    pub lead_days: u32,
+    pub price_cents: Option<u64>,
+}
+
+fn valid_date(date: &str) -> bool {
+    let bytes = date.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+    {
+        return false;
+    }
+    let (Ok(year), Ok(month), Ok(day)) = (
+        date[..4].parse::<u32>(),
+        date[5..7].parse::<u32>(),
+        date[8..].parse::<u32>(),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    year > 0 && day > 0 && day <= days
+}
+
+// Version 1 snapshots did not store a reference date. Use today's UTC date
+// when reading one, and write the date explicitly on the next save.
+fn today_utc() -> Result<String, String> {
+    let elapsed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "system date precedes the Unix epoch")?;
+    let mut days = elapsed.as_secs() / 86_400;
+    let mut year = 1970_u32;
+    loop {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let year_days = if leap { 366 } else { 365 };
+        if days < year_days {
+            let months = [
+                31,
+                if leap { 29 } else { 28 },
+                31,
+                30,
+                31,
+                30,
+                31,
+                31,
+                30,
+                31,
+                30,
+                31,
+            ];
+            for (index, month_days) in months.into_iter().enumerate() {
+                if days < month_days {
+                    return Ok(format!("{year:04}-{:02}-{:02}", index + 1, days + 1));
+                }
+                days -= month_days;
+            }
+            return Err("system date is out of range".into());
+        }
+        days -= year_days;
+        year += 1;
+        if year > 9999 {
+            return Err("system date is out of range".into());
+        }
+    }
+}
+
+fn validate(state: &SavedState) -> Result<(), String> {
+    if !valid_date(&state.as_of) {
+        return Err("invalid reference date".into());
+    }
+    if state.weights == [0; 3] {
+        return Err("at least one weight must be positive".into());
+    }
+    if state.purchases.len() > MAX_PURCHASES {
+        return Err("too many purchases".into());
+    }
+    let mut ids = HashSet::new();
+    for purchase in &state.purchases {
+        if !ids.insert(purchase.id) {
+            return Err(format!("duplicate purchase ID {}", purchase.id));
+        }
+        if purchase.name.trim().is_empty()
+            || purchase.name.chars().count() > 120
+            || purchase.name.chars().any(char::is_control)
+        {
+            return Err(format!("invalid name for purchase {}", purchase.id));
+        }
+        if [
+            purchase.necessity,
+            purchase.want,
+            purchase.delay_consequence,
+        ]
+        .iter()
+        .any(|&rating| rating > 5)
+        {
+            return Err(format!("invalid rating for purchase {}", purchase.id));
+        }
+        if !valid_date(&purchase.added) {
+            return Err(format!("invalid added date for purchase {}", purchase.id));
+        }
+    }
+    Ok(())
+}
+
+fn encode_name(name: &str) -> String {
+    let mut result = String::new();
+    for byte in name.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b' ' | b'-' | b'_' | b'.' => {
+                result.push(byte as char)
+            }
+            _ => result.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    result
+}
+
+fn decode_name(name: &str) -> Result<String, String> {
+    let mut result = Vec::new();
+    let mut bytes = name.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let hi = bytes.next().and_then(|b| (b as char).to_digit(16));
+            let lo = bytes.next().and_then(|b| (b as char).to_digit(16));
+            match (hi, lo) {
+                (Some(hi), Some(lo)) => result.push((hi * 16 + lo) as u8),
+                _ => return Err("invalid name encoding".into()),
+            }
+        } else if byte.is_ascii_alphanumeric() || b" -_.".contains(&byte) {
+            result.push(byte);
+        } else {
+            return Err("invalid name encoding".into());
+        }
+    }
+    String::from_utf8(result).map_err(|_| "invalid UTF-8 in name".into())
+}
+
+fn number<T: std::str::FromStr>(value: &str) -> Result<T, String> {
+    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("invalid number".into());
+    }
+    value.parse().map_err(|_| "number out of range".into())
+}
+
+fn optional<T: std::str::FromStr>(value: &str) -> Result<Option<T>, String> {
+    if value == "-" {
+        Ok(None)
+    } else {
+        number(value).map(Some)
+    }
+}
+
+fn show_optional<T: ToString>(value: Option<T>) -> String {
+    value.map_or_else(|| "-".into(), |value| value.to_string())
+}
+
+fn serialize(state: &SavedState) -> Result<String, String> {
+    validate(state)?;
+    let mut text = format!(
+        "{HEADER}\nweights\t{}\t{}\t{}\nbudget\t{}\nas_of\t{}\nrevision\t{}\nfollow_today\t{}\n",
+        state.weights[0],
+        state.weights[1],
+        state.weights[2],
+        show_optional(state.budget_cents),
+        state.as_of,
+        state.revision,
+        state.follow_today
+    );
+    for p in &state.purchases {
+        text.push_str(&format!(
+            "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            p.id,
+            encode_name(&p.name),
+            p.necessity,
+            p.want,
+            p.delay_consequence,
+            p.adequate_alternative,
+            p.added,
+            show_optional(p.needed_in),
+            p.lead_days,
+            show_optional(p.price_cents)
+        ));
+        if text.len() as u64 > MAX_BYTES {
+            return Err("snapshot exceeds the 16 MiB size limit".into());
+        }
+    }
+    Ok(text)
+}
+
+fn deserialize(text: &str) -> Result<SavedState, String> {
+    let mut lines = text.lines();
+    let version = match lines.next() {
+        Some(HEADER) => 3,
+        Some(V2_HEADER) => 2,
+        Some(V1_HEADER) => 1,
+        _ => return Err("unsupported snapshot format or version".into()),
+    };
+    let weights: Vec<_> = lines.next().ok_or("missing weights")?.split('\t').collect();
+    if weights.len() != 4 || weights[0] != "weights" {
+        return Err("invalid weights row".into());
+    }
+    let weights = [
+        number(weights[1])?,
+        number(weights[2])?,
+        number(weights[3])?,
+    ];
+    let budget: Vec<_> = lines.next().ok_or("missing budget")?.split('\t').collect();
+    if budget.len() != 2 || budget[0] != "budget" {
+        return Err("invalid budget row".into());
+    }
+    let budget_cents = optional(budget[1])?;
+    let as_of = if version == 1 {
+        today_utc()?
+    } else {
+        let row: Vec<_> = lines
+            .next()
+            .ok_or("missing reference date")?
+            .split('\t')
+            .collect();
+        if row.len() != 2 || row[0] != "as_of" {
+            return Err("invalid reference date row".into());
+        }
+        row[1].to_string()
+    };
+    let (revision, follow_today) = if version < 3 {
+        (0, false)
+    } else {
+        let revision: Vec<_> = lines
+            .next()
+            .ok_or("missing revision")?
+            .split('\t')
+            .collect();
+        if revision.len() != 2 || revision[0] != "revision" {
+            return Err("invalid revision row".into());
+        }
+        let revision = number(revision[1])?;
+        let follow: Vec<_> = lines
+            .next()
+            .ok_or("missing date mode")?
+            .split('\t')
+            .collect();
+        if follow.len() != 2 || follow[0] != "follow_today" {
+            return Err("invalid date mode row".into());
+        }
+        let follow = match follow[1] {
+            "true" => true,
+            "false" => false,
+            _ => return Err("invalid date mode".into()),
+        };
+        (revision, follow)
+    };
+    let mut purchases = Vec::new();
+    for (index, line) in lines.enumerate() {
+        let fields: Vec<_> = line.split('\t').collect();
+        if fields.len() != 11 || fields[0] != "purchase" {
+            return Err(format!("invalid purchase row {}", index + 1));
+        }
+        let adequate_alternative = match fields[6] {
+            "true" => true,
+            "false" => false,
+            _ => return Err("invalid alternative flag".into()),
+        };
+        purchases.push(SavedPurchase {
+            id: number(fields[1])?,
+            name: decode_name(fields[2])?,
+            necessity: number(fields[3])?,
+            want: number(fields[4])?,
+            delay_consequence: number(fields[5])?,
+            adequate_alternative,
+            added: fields[7].into(),
+            needed_in: optional(fields[8])?,
+            lead_days: number(fields[9])?,
+            price_cents: optional(fields[10])?,
+        });
+        if purchases.len() > MAX_PURCHASES {
+            return Err("too many purchases".into());
+        }
+    }
+    let state = SavedState {
+        revision,
+        weights,
+        budget_cents,
+        as_of,
+        follow_today,
+        purchases,
+    };
+    validate(&state)?;
+    Ok(state)
+}
+
+/// Load and validate a snapshot. Invalid files are left untouched.
+pub fn load(path: &Path) -> Result<SavedState, String> {
+    let file = File::open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("snapshot exceeds the 16 MiB size limit".into());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "snapshot is not valid UTF-8")?;
+    deserialize(&text).map_err(|e| format!("invalid snapshot {}: {e}", path.display()))
+}
+
+fn temporary_file(path: &Path) -> Result<(PathBuf, File), String> {
+    let filename = path.file_name().ok_or("snapshot path must name a file")?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    for _ in 0..100 {
+        let mut name = OsString::from(".");
+        name.push(filename);
+        name.push(format!(
+            ".{}.{}.tmp",
+            std::process::id(),
+            TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let temp = parent.join(name);
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&temp) {
+            Ok(file) => return Ok((temp, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("cannot create snapshot temporary file: {e}")),
+        }
+    }
+    Err("cannot allocate snapshot temporary file".into())
+}
+
+struct SnapshotLock(PathBuf);
+
+impl Drop for SnapshotLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn lock_snapshot(path: &Path) -> Result<SnapshotLock, String> {
+    let filename = path.file_name().ok_or("snapshot path must name a file")?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut name = OsString::from(".");
+    name.push(filename);
+    name.push(".lock");
+    let lock_path = parent.join(name);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&lock_path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!(
+                "save in progress or stale lock at {}; if no instance is running, remove the lock and retry",
+                lock_path.display()
+            )
+        } else {
+            format!("cannot create lock {}: {e}", lock_path.display())
+        }
+    })?;
+    let guard = SnapshotLock(lock_path);
+    writeln!(file, "{}", std::process::id()).map_err(|e| format!("cannot write save lock: {e}"))?;
+    Ok(guard)
+}
+
+/// Compare the supplied revision under a cross-process lock, then atomically
+/// replace the snapshot. A failed save leaves the previous snapshot intact.
+pub fn save(path: &Path, state: &SavedState) -> Result<u64, String> {
+    validate(state)?;
+    let _lock = lock_snapshot(path)?;
+    let current_revision = match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err(format!(
+                "snapshot path {} is a symbolic link",
+                path.display()
+            ));
+        }
+        Ok(meta) if !meta.is_file() => {
+            return Err(format!(
+                "snapshot path {} is not a regular file",
+                path.display()
+            ));
+        }
+        Ok(_) => load(path)?.revision,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(e) => return Err(format!("cannot inspect {}: {e}", path.display())),
+    };
+    if state.revision != current_revision {
+        return Err("the local register changed in another session; reload before saving".into());
+    }
+    let revision = current_revision
+        .checked_add(1)
+        .ok_or("snapshot revision overflow")?;
+    let mut updated = state.clone();
+    updated.revision = revision;
+    let text = serialize(&updated)?;
+    let (temp, mut file) = temporary_file(path)?;
+    let result = (|| -> Result<(), String> {
+        file.write_all(text.as_bytes())
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("cannot write snapshot: {e}"))?;
+        drop(file);
+        fs::rename(&temp, path).map_err(|e| format!("cannot replace {}: {e}", path.display()))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result.map(|_| revision)
+}
