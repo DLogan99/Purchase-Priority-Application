@@ -5,6 +5,14 @@ pub type Ptr = *mut c_void;
 pub type GType = usize;
 
 #[repr(C)]
+pub struct GdkRectangle {
+    pub x: c_int,
+    pub y: c_int,
+    pub width: c_int,
+    pub height: c_int,
+}
+
+#[repr(C)]
 pub struct TreeIter {
     pub stamp: c_int,
     pub user_data: Ptr,
@@ -28,6 +36,9 @@ extern "C" {
     pub fn gtk_window_set_title(window: Widget, title: *const c_char);
     pub fn gtk_window_set_default_size(window: Widget, width: c_int, height: c_int);
     pub fn gtk_window_set_transient_for(window: Widget, parent: Widget);
+    pub fn gtk_window_set_resizable(window: Widget, resizable: c_int);
+    pub fn gtk_widget_get_window(widget: Widget) -> Ptr;
+    pub fn gtk_widget_get_display(widget: Widget) -> Ptr;
     pub fn gtk_window_set_modal(window: Widget, modal: c_int);
     pub fn gtk_window_set_position(window: Widget, position: c_int);
     pub fn gtk_widget_show_all(widget: Widget);
@@ -152,6 +163,9 @@ extern "C" {
 #[link(name = "libgdk-3.so.0", kind = "dylib", modifiers = "+verbatim")]
 extern "C" {
     pub fn gdk_screen_get_default() -> Ptr;
+    pub fn gdk_display_get_monitor_at_window(display: Ptr, window: Ptr) -> Ptr;
+    pub fn gdk_display_get_primary_monitor(display: Ptr) -> Ptr;
+    pub fn gdk_monitor_get_workarea(monitor: Ptr, area: *mut GdkRectangle);
 }
 
 #[link(name = "libatk-1.0.so.0", kind = "dylib", modifiers = "+verbatim")]
@@ -181,4 +195,13 @@ extern "C" {
     pub fn g_date_time_new_now_local() -> Ptr;
     pub fn g_date_time_format(datetime: Ptr, format: *const c_char) -> *mut c_char;
     pub fn g_date_time_unref(datetime: Ptr);
+}
+
+#[link(name = "libgio-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
+extern "C" {
+    pub fn g_app_info_launch_default_for_uri(
+        uri: *const c_char,
+        context: Ptr,
+        error: *mut Ptr,
+    ) -> c_int;
 }

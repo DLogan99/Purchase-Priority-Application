@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const HEADER: &str = "PPA\t5";
+const HEADER: &str = "PPA\t6";
+const V5_HEADER: &str = "PPA\t5";
 const V4_HEADER: &str = "PPA\t4";
 const V3_HEADER: &str = "PPA\t3";
 const V2_HEADER: &str = "PPA\t2";
@@ -41,6 +42,7 @@ pub struct SavedPurchase {
     pub needed_in: Option<u32>,
     pub lead_days: u32,
     pub price_cents: Option<u64>,
+    pub product_url: Option<String>,
 }
 
 fn valid_date(date: &str) -> bool {
@@ -145,6 +147,10 @@ fn validate(state: &SavedState) -> Result<(), String> {
         {
             return Err(format!("invalid rating for purchase {}", purchase.id));
         }
+        if let Some(url) = &purchase.product_url {
+            crate::product_url::validate(url)
+                .map_err(|e| format!("Purchase {}: {e}", purchase.id))?;
+        }
         if !valid_date(&purchase.added) {
             return Err(format!("invalid added date for purchase {}", purchase.id));
         }
@@ -239,7 +245,7 @@ fn serialize(state: &SavedState) -> Result<String, String> {
     );
     for p in &state.purchases {
         text.push_str(&format!(
-            "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             p.id,
             encode_name(&p.name),
             show_categories(p.necessity),
@@ -249,7 +255,10 @@ fn serialize(state: &SavedState) -> Result<String, String> {
             p.added,
             show_optional(p.needed_in),
             p.lead_days,
-            show_optional(p.price_cents)
+            show_optional(p.price_cents),
+            p.product_url
+                .as_deref()
+                .map_or_else(|| "-".into(), encode_name)
         ));
         if text.len() as u64 > MAX_BYTES {
             return Err("snapshot exceeds the 16 MiB size limit".into());
@@ -261,7 +270,8 @@ fn serialize(state: &SavedState) -> Result<String, String> {
 fn deserialize(text: &str) -> Result<SavedState, String> {
     let mut lines = text.lines();
     let version = match lines.next() {
-        Some(HEADER) => 5,
+        Some(HEADER) => 6,
+        Some(V5_HEADER) => 5,
         Some(V4_HEADER) => 4,
         Some(V3_HEADER) => 3,
         Some(V2_HEADER) => 2,
@@ -341,7 +351,7 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
     let mut purchases = Vec::new();
     for (index, line) in lines.enumerate() {
         let fields: Vec<_> = line.split('\t').collect();
-        if fields.len() != 11 || fields[0] != "purchase" {
+        if fields.len() != (if version >= 6 { 12 } else { 11 }) || fields[0] != "purchase" {
             return Err(format!("invalid purchase row {}", index + 1));
         }
         let adequate_alternative = match fields[6] {
@@ -360,6 +370,11 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
             needed_in: optional(fields[8])?,
             lead_days: number(fields[9])?,
             price_cents: optional(fields[10])?,
+            product_url: if version >= 6 && fields[11] != "-" {
+                Some(decode_name(fields[11])?)
+            } else {
+                None
+            },
         });
         if purchases.len() > MAX_PURCHASES {
             return Err("too many purchases".into());
