@@ -1,0 +1,8 @@
+[package]
+name = "purchase-priority"
+version = "0.1.0"
+edition = "2021"
+default-run = "purchase-priority"
+publish = false
+
+[dependencies]

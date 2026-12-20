@@ -1,0 +1,72 @@
+name: Linux build and release
+
+"on":
+  pull_request:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust
+        run: |
+          toolchain=$(awk -F '"' '/^channel = / {print $2}' rust-toolchain.toml)
+          test -n "$toolchain"
+          rustup toolchain install "$toolchain" --profile minimal --target x86_64-unknown-linux-gnu
+      - name: Build Linux alpha
+        run: cargo build --locked --release --bin alpha --target x86_64-unknown-linux-gnu
+      - name: Package download
+        run: |
+          mkdir -p dist/package
+          cp target/x86_64-unknown-linux-gnu/release/alpha dist/package/ppa-alpha
+          chmod +x dist/package/ppa-alpha
+          printf '%s\n' 'Run ./ppa-alpha, then open http://127.0.0.1:3000 in your browser.' 'Set PPA_PORT to use another local port.' > dist/package/README.txt
+          tar -C dist/package -czf dist/ppa-alpha-linux-x86_64.tar.gz ppa-alpha README.txt
+          (cd dist && sha256sum ppa-alpha-linux-x86_64.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ppa-alpha-linux-x86_64
+          path: |
+            dist/ppa-alpha-linux-x86_64.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ppa-alpha-linux-x86_64
+          path: dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Expected a version tag such as v0.1.0-alpha.1" >&2
+            exit 1
+          fi
+          cd dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ppa-alpha-linux-x86_64.tar.gz SHA256SUMS --clobber
+          else
+            flags=()
+            if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$TAG" ppa-alpha-linux-x86_64.tar.gz SHA256SUMS --verify-tag --generate-notes "${flags[@]}"
+          fi

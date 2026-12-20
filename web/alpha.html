@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Purchase Priority | Alpha</title>
+  <link rel="stylesheet" href="/alpha.css">
+  <script src="/alpha.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Purchase Priority</h1>
+    <p>Alpha worksheet · Changes are kept in this page until refresh.</p>
+  </header>
+
+  <main>
+    <section aria-labelledby="settings-heading">
+      <h2 id="settings-heading">Scoring settings</h2>
+      <form id="settings">
+        <div class="fields">
+          <label>Reference date <input id="as_of" type="date" required></label>
+          <label>Necessity weight <input id="necessity_weight" type="number" min="0" max="4294967295" step="1" value="50" required></label>
+          <label>Urgency weight <input id="urgency_weight" type="number" min="0" max="4294967295" step="1" value="30" required></label>
+          <label>Want weight <input id="want_weight" type="number" min="0" max="4294967295" step="1" value="20" required></label>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="entry-heading">
+      <h2 id="entry-heading">New purchase</h2>
+      <form id="entry">
+        <div class="fields entry-fields">
+          <label>Name <input name="name" type="text" maxlength="120" required></label>
+          <label>Necessity <input name="necessity" type="number" min="0" max="5" step="1" value="3" required></label>
+          <label>Urgency <input name="urgency" type="number" min="0" max="5" step="1" value="3" required></label>
+          <label>Want <input name="want" type="number" min="0" max="5" step="1" value="3" required></label>
+          <label>Price (USD) <input name="price" type="text" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" placeholder="Optional"></label>
+          <button id="add" type="submit">Add</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="list-heading">
+      <div class="section-heading">
+        <h2 id="list-heading">Purchase register</h2>
+        <button id="calculate" type="button">Calculate ranking</button>
+      </div>
+      <p>Ratings 0–5. The added date is recorded automatically. Price is optional.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">ID</th><th scope="col">Name</th>
+              <th scope="col">Nec.</th><th scope="col">Urg.</th><th scope="col">Want</th>
+              <th scope="col">Price</th><th scope="col">Added</th>
+              <th scope="col">Rank</th><th scope="col">Base</th>
+              <th scope="col">Penalty</th><th scope="col">Final</th>
+              <th scope="col">Details</th><th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody id="purchases"></tbody>
+        </table>
+      </div>
+      <p id="status" role="status" aria-live="polite">Calculate to see the current ranking.</p>
+    </section>
+  </main>
+</body>
+</html>
