@@ -43,9 +43,13 @@ extern "C" {
         error: *mut Ptr,
     ) -> c_int;
     pub fn gtk_style_context_add_provider_for_screen(screen: Ptr, provider: Ptr, priority: c_uint);
+    pub fn gtk_style_context_remove_provider_for_screen(screen: Ptr, provider: Ptr);
     pub fn gtk_widget_set_tooltip_text(widget: Widget, text: *const c_char);
     pub fn gtk_widget_set_no_show_all(widget: Widget, no_show_all: c_int);
     pub fn gtk_widget_set_visible(widget: Widget, visible: c_int);
+    #[cfg(test)]
+    #[allow(dead_code)]
+    pub fn gtk_widget_get_visible(widget: Widget) -> c_int;
     pub fn gtk_widget_grab_focus(widget: Widget);
     pub fn gtk_widget_add_accelerator(
         widget: Widget,
@@ -88,6 +92,9 @@ extern "C" {
     pub fn gtk_entry_set_text(entry: Widget, text: *const c_char);
     pub fn gtk_entry_get_text(entry: Widget) -> *const c_char;
     pub fn gtk_entry_set_max_length(entry: Widget, max: c_int);
+    pub fn gtk_editable_set_editable(editable: Widget, is_editable: c_int);
+    pub fn gtk_notebook_new() -> Widget;
+    pub fn gtk_notebook_append_page(notebook: Widget, child: Widget, tab_label: Widget) -> c_int;
     pub fn gtk_combo_box_text_new() -> Widget;
     pub fn gtk_combo_box_text_append_text(combo: Widget, text: *const c_char);
     pub fn gtk_combo_box_set_active(combo: Widget, index: c_int);
@@ -138,6 +145,7 @@ extern "C" {
         model: *mut Widget,
         iter: *mut TreeIter,
     ) -> c_int;
+    pub fn gtk_tree_selection_select_iter(selection: Widget, iter: *mut TreeIter);
     pub fn gtk_tree_model_get(model: Widget, iter: *mut TreeIter, ...);
 }
 

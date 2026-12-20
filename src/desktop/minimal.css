@@ -1,0 +1,8 @@
+window, dialog, .background { font-family: "DejaVu Sans", sans-serif; }
+.ppa-heading { font-size: 15px; font-weight: bold; padding: 2px 4px; }
+.ppa-section { padding: 2px 4px; }
+.ppa-toolbar { padding: 2px; }
+button, entry, combobox button { border-radius: 2px; padding: 3px 7px; }
+treeview header button { border: 1px solid @BORDER@; border-radius: 0; padding: 3px; }
+scrollbar slider { border-radius: 2px; }
+.ppa-compact-title { color: @HEADING@; font-size: 15px; font-weight: bold; }
