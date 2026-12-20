@@ -75,6 +75,8 @@ extern "C" {
     pub fn gtk_dialog_run(dialog: Widget) -> c_int;
     pub fn gtk_scrolled_window_new(horizontal: Ptr, vertical: Ptr) -> Widget;
     pub fn gtk_scrolled_window_set_policy(window: Widget, horizontal: c_int, vertical: c_int);
+    pub fn gtk_scrolled_window_set_min_content_height(window: Widget, height: c_int);
+    pub fn gtk_scrolled_window_set_min_content_width(window: Widget, width: c_int);
     pub fn gtk_list_store_newv(columns: c_int, types: *mut GType) -> Widget;
     pub fn gtk_list_store_clear(store: Widget);
     pub fn gtk_list_store_append(store: Widget, iter: *mut TreeIter);

@@ -1,17 +1,12 @@
-use purchase_priority::budget::{select, BudgetCandidate, BudgetDecision};
+use purchase_priority::budget::{
+    constrain_recommendation, select, BudgetCandidate, BudgetDecision,
+};
 use purchase_priority::ranking::{rank, Evidence, Purchase, RankedPurchase, Ratings, Weights};
 use purchase_priority::timing::{Date, Price, PurchaseTiming};
 use std::collections::HashMap;
 use std::process::ExitCode;
 
-fn print_ranked(item: &RankedPurchase<'_>) {
-    let label = if item.skipped {
-        "Skip"
-    } else if item.review {
-        "Review: consequence conflicts with zero need and want"
-    } else {
-        "Recommended"
-    };
+fn print_ranked(item: &RankedPurchase<'_>, label: &str) {
     println!("  {} ({label}, score {})", item.purchase.name, item.score);
     for (name, c) in [
         ("necessity", item.breakdown.necessity),
@@ -171,21 +166,27 @@ fn run() -> Result<(), String> {
         return Err("added date, price or lead refers to unknown purchase ID".into());
     }
     let ranked = rank(&purchases, weights, as_of)?;
-    println!("Ranked purchases:");
-    for item in &ranked {
-        print_ranked(item);
-    }
-    if let Some(budget) = budget {
+    let plan = if let Some(budget) = budget {
         let candidates: Vec<_> = ranked
             .iter()
             .map(|item| BudgetCandidate {
                 id: item.purchase.id,
                 cost_cents: item.purchase.timing.price.map(Price::cents),
-                skipped: item.skipped,
-                review: item.review,
+                recommendation: item.recommendation,
             })
             .collect();
-        let plan = select(budget.cents(), &candidates)?;
+        Some(select(budget.cents(), &candidates)?)
+    } else {
+        None
+    };
+    println!("Ranked purchases:");
+    for (index, item) in ranked.iter().enumerate() {
+        let recommendation = plan.as_ref().map_or(item.recommendation, |plan| {
+            constrain_recommendation(item.recommendation, plan.lines[index].decision)
+        });
+        print_ranked(item, recommendation.label());
+    }
+    if let Some(plan) = plan {
         println!("Budget allocation:");
         for (item, line) in ranked.iter().zip(&plan.lines) {
             let reason = match line.decision {
@@ -198,6 +199,7 @@ fn run() -> Result<(), String> {
                     shortfall_cents % 100
                 ),
                 BudgetDecision::DeferredMissingPrice => "Deferred: missing price".into(),
+                BudgetDecision::DeferredPriority => "Deferred: priority is Wait".into(),
                 BudgetDecision::DeferredReview => "Deferred: review required".into(),
                 BudgetDecision::Skipped => "Skipped".into(),
             };

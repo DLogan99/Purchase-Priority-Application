@@ -14,7 +14,7 @@ use std::{
 
 const OK: i32 = 1;
 const CANCEL: i32 = 0;
-const STRING_COLS: usize = 10;
+const STRING_COLS: usize = 11;
 
 fn cs(s: &str) -> CString {
     CString::new(s.replace('\0', " ")).expect("NUL removed")
@@ -80,6 +80,43 @@ unsafe fn message(parent: Widget, title: &str, body: &str, confirm: bool) -> boo
     gtk_widget_destroy(d);
     response == OK
 }
+unsafe fn detail_message(parent: Widget, body: &str) {
+    let d = gtk_dialog_new();
+    gtk_window_set_title(d, cs("Score details").as_ptr());
+    gtk_window_set_transient_for(d, parent);
+    gtk_window_set_modal(d, 1);
+    gtk_window_set_default_size(d, 520, 520);
+    let area = gtk_dialog_get_content_area(d);
+    gtk_container_set_border_width(area, 12);
+    let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
+    gtk_scrolled_window_set_policy(scroll, 1, 1);
+    gtk_scrolled_window_set_min_content_height(scroll, 350);
+    gtk_scrolled_window_set_min_content_width(scroll, 440);
+    gtk_box_pack_start(area, scroll, 1, 1, 2);
+    gtk_container_add(scroll, label(body));
+    gtk_dialog_add_button(d, cs("OK").as_ptr(), OK);
+    gtk_widget_show_all(d);
+    gtk_dialog_run(d);
+    gtk_widget_destroy(d);
+}
+
+fn category_details(names: [&str; 6], values: [u8; 6]) -> String {
+    let highest = values.iter().copied().max().unwrap_or(0);
+    names
+        .iter()
+        .zip(values)
+        .map(|(name, value)| {
+            let winner = if highest > 0 && value == highest {
+                " *"
+            } else {
+                ""
+            };
+            format!("  {name}: {value}/5{winner}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 unsafe fn grid() -> Widget {
     let g = gtk_grid_new();
     gtk_grid_set_row_spacing(g, 6);
@@ -156,7 +193,7 @@ fn domain(p: &SavedPurchase) -> Result<Purchase, String> {
     Ok(Purchase {
         id: p.id,
         name: p.name.clone(),
-        ratings: Ratings::new(p.necessity, p.want)?,
+        ratings: Ratings::from_categories(p.necessity, p.want)?,
         evidence: Evidence::new(p.delay_consequence, p.adequate_alternative)?,
         timing: PurchaseTiming {
             added: p.added.parse::<Date>()?,
@@ -177,6 +214,7 @@ fn decision_text(d: BudgetDecision) -> String {
             shortfall_cents, ..
         } => format!("DEFER ${} short", money(shortfall_cents)),
         BudgetDecision::DeferredMissingPrice => "PRICE NEEDED".into(),
+        BudgetDecision::DeferredPriority => "WAIT · PRIORITY".into(),
         BudgetDecision::DeferredReview => "REVIEW".into(),
         BudgetDecision::Skipped => "SKIP".into(),
     }
@@ -201,8 +239,7 @@ impl App {
             .map(|r| BudgetCandidate {
                 id: r.purchase.id,
                 cost_cents: r.purchase.timing.price.map(Price::cents),
-                skipped: r.skipped,
-                review: r.review,
+                recommendation: r.recommendation,
             })
             .collect();
         let plan = self
@@ -225,18 +262,16 @@ impl App {
             let status = plan
                 .as_ref()
                 .map(|p| decision_text(p.lines[i].decision))
-                .unwrap_or_else(|| {
-                    if r.skipped {
-                        "SKIP".into()
-                    } else if r.review {
-                        "REVIEW".into()
-                    } else {
-                        "—".into()
-                    }
-                });
+                .unwrap_or_else(|| "No budget".into());
             let values = [
                 r.purchase.id.to_string(),
                 r.purchase.name.clone(),
+                plan.as_ref()
+                    .map_or(r.recommendation, |p| {
+                        budget::constrain_recommendation(r.recommendation, p.lines[i].decision)
+                    })
+                    .label()
+                    .into(),
                 r.purchase.timing.added.to_string(),
                 price,
                 needed,
@@ -332,8 +367,8 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
     let p = previous.clone().unwrap_or(SavedPurchase {
         id: 0,
         name: String::new(),
-        necessity: 0,
-        want: 0,
+        necessity: [0; 6],
+        want: [0; 6],
         delay_consequence: 0,
         adequate_alternative: false,
         added: now.clone(),
@@ -350,13 +385,19 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         },
         "Apply",
     );
+    gtk_window_set_default_size(d, 650, 540);
+    let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
+    gtk_scrolled_window_set_policy(scroll, 1, 1);
+    gtk_scrolled_window_set_min_content_height(scroll, 360);
+    gtk_scrolled_window_set_min_content_width(scroll, 480);
+    gtk_box_pack_start(area, scroll, 1, 1, 2);
     let g = grid();
-    gtk_box_pack_start(area, g, 0, 0, 2);
+    gtk_container_add(scroll, g);
     let name = entry(&p.name);
     gtk_entry_set_max_length(name, 120);
     let price = entry(&p.price_cents.map(money).unwrap_or_default());
-    let need = choice(&NEED, p.necessity);
-    let want = choice(&WANT, p.want);
+    let needs: [Widget; 6] = std::array::from_fn(|i| choice(&NEED, p.necessity[i]));
+    let wants: [Widget; 6] = std::array::from_fn(|i| choice(&WANT, p.want[i]));
     // Preserve the original deadline when editing a record whose age has advanced.
     let age = p
         .added
@@ -374,12 +415,32 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
     gtk_toggle_button_set_active(alternative, p.adequate_alternative as i32);
     field(g, 0, "Item", name);
     field(g, 1, "Cost USD (blank if unknown)", price);
-    field(g, 2, "Necessity", need);
-    field(g, 3, "Want", want);
-    field(g, 4, "Days until needed (blank = none)", days);
-    field(g, 5, "Lead days", lead);
-    field(g, 6, "Delay consequence (evidence)", delay);
-    field(g, 7, "Alternative (evidence)", alternative);
+    field(g, 2, "Days until needed (blank = none)", days);
+    field(g, 3, "Lead days", lead);
+    field(g, 4, "Delay consequence (evidence)", delay);
+    field(g, 5, "Alternative (evidence)", alternative);
+    gtk_grid_attach(
+        g,
+        label("NECESSITY — residual disruption over 30 days; highest rating counts"),
+        0,
+        6,
+        2,
+        1,
+    );
+    for (i, &widget) in needs.iter().enumerate() {
+        field(g, 7 + i as i32, ranking::NECESSITY_CATEGORIES[i], widget);
+    }
+    gtk_grid_attach(
+        g,
+        label("WANT — discretionary satisfaction; highest rating counts"),
+        0,
+        13,
+        2,
+        1,
+    );
+    for (i, &widget) in wants.iter().enumerate() {
+        field(g, 14 + i as i32, ranking::WANT_CATEGORIES[i], widget);
+    }
     gtk_widget_show_all(d);
     loop {
         if gtk_dialog_run(d) != OK {
@@ -415,11 +476,19 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                 .trim()
                 .parse::<u32>()
                 .map_err(|_| "Lead days must be a nonnegative whole number.")?;
-            let n = gtk_combo_box_get_active(need);
-            let w = gtk_combo_box_get_active(want);
-            if !(0..=5).contains(&n) || !(0..=5).contains(&w) {
-                return Err("Choose necessity and want.".into());
-            }
+            let read_choices = |widgets: [Widget; 6]| -> Result<[u8; 6], String> {
+                let mut values = [0; 6];
+                for (slot, widget) in values.iter_mut().zip(widgets) {
+                    let value = gtk_combo_box_get_active(widget);
+                    if !(0..=5).contains(&value) {
+                        return Err("Choose all category ratings.".into());
+                    }
+                    *slot = value as u8;
+                }
+                Ok(values)
+            };
+            let necessity = read_choices(needs)?;
+            let want = read_choices(wants)?;
             let delay_consequence = gtk_combo_box_get_active(delay);
             if !(0..=5).contains(&delay_consequence) {
                 return Err("Choose a delay consequence.".into());
@@ -443,8 +512,8 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
             Ok(SavedPurchase {
                 id,
                 name,
-                necessity: n as u8,
-                want: w as u8,
+                necessity,
+                want,
                 delay_consequence: delay_consequence as u8,
                 adequate_alternative,
                 added: if editing.is_some() {
@@ -677,22 +746,17 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
             .days_until_action
             .map(|d| format!("{d} days"))
             .unwrap_or_else(|| "No deadline".into());
-        let status = if r.review {
-            "Review evidence before selecting".into()
-        } else if r.skipped {
-            "Skip: no necessity or want".into()
-        } else if let Some(budget) = state.budget_cents {
+        let budget_decision = if let Some(budget) = state.budget_cents {
             let candidates: Vec<_> = ranked
                 .iter()
                 .map(|r| BudgetCandidate {
                     id: r.purchase.id,
                     cost_cents: r.purchase.timing.price.map(Price::cents),
-                    skipped: r.skipped,
-                    review: r.review,
+                    recommendation: r.recommendation,
                 })
                 .collect();
             let plan = budget::select(budget, &candidates)?;
-            decision_text(
+            Some(
                 plan.lines
                     .iter()
                     .find(|l| l.id == id)
@@ -700,21 +764,44 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
                     .decision,
             )
         } else {
-            "No budget set".into()
+            None
+        };
+        let recommendation = budget_decision.map_or(r.recommendation, |decision| {
+            budget::constrain_recommendation(r.recommendation, decision)
+        });
+        let status = budget_decision.map_or_else(|| "No budget set".into(), decision_text);
+        let explanation = if recommendation != r.recommendation {
+            "Budget allocation overrides the initial recommendation."
+        } else {
+            r.recommendation.reason()
         };
         let evidence = state
             .purchases
             .iter()
             .find(|p| p.id == id)
             .ok_or("Item not found")?;
-        Ok(format!("{}\n\nNecessity  {} × {} = {}\nUrgency     {} × {} = {}\nWant         {} × {} = {}\nTotal score  {}\n\nTime until action  {}\nDelay consequence  {}/5\nAdequate alternative  {}\nBudget decision  {}",
-            r.purchase.name, b.necessity.rating, b.necessity.weight, b.necessity.value,
-            b.urgency.rating, b.urgency.weight, b.urgency.value, b.want.rating, b.want.weight, b.want.value,
-            r.score, action, evidence.delay_consequence, if evidence.adequate_alternative { "Yes" } else { "No" }, status))
+        let necessity = category_details(ranking::NECESSITY_CATEGORIES, evidence.necessity);
+        let want = category_details(ranking::WANT_CATEGORIES, evidence.want);
+        let needed = evidence
+            .needed_in
+            .map(|d| format!("{d} days from entry"))
+            .unwrap_or_else(|| "No deadline".into());
+        Ok(format!(
+            "{}\n\nNECESSITY (highest category = {})\n{}\n\nWANT (highest category = {})\n{}\n* Highest nonzero category; ties share the maximum.\n\nSCORE\nNecessity  {} × {} = {}\nUrgency     {} × {} = {}\nWant         {} × {} = {}\nTotal score  {}\n\nTIMING\nNeeded: {}\nAge: {} days\nLead: {} days\nTime until action: {}\n\nDelay consequence  {}/5\nAdequate alternative  {}\nRecommendation  {}
+{}
+Budget allocation  {}",
+            r.purchase.name, b.necessity.rating, necessity, b.want.rating, want,
+            b.necessity.rating, b.necessity.weight, b.necessity.value,
+            b.urgency.rating, b.urgency.weight, b.urgency.value,
+            b.want.rating, b.want.weight, b.want.value, r.score, needed,
+            r.age_days, evidence.lead_days, action, evidence.delay_consequence,
+            if evidence.adequate_alternative { "Yes" } else { "No" },
+            recommendation.label(), explanation, status
+        ))
     })();
     match result {
         Ok(body) => {
-            message((*app).window, "Score details", &body, false);
+            detail_message((*app).window, &body);
         }
         Err(e) => {
             message((*app).window, "Score details", &e, false);
@@ -760,7 +847,17 @@ pub fn run() -> Result<(), String> {
         let view = gtk_tree_view_new_with_model(store);
         gtk_tree_view_set_grid_lines(view, 3);
         let titles = [
-            "ID", "Item", "Added", "Cost", "Needed", "N", "U", "W", "Score", "Decision",
+            "ID",
+            "Item",
+            "Recommendation",
+            "Added",
+            "Cost",
+            "Needed",
+            "N",
+            "U",
+            "W",
+            "Score",
+            "Budget",
         ];
         for (i, title) in titles.iter().enumerate() {
             let col = gtk_tree_view_column_new();
