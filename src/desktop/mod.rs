@@ -4,6 +4,7 @@ use ffi::*;
 use purchase_priority::{
     budget::{self, BudgetCandidate, BudgetDecision},
     preferences::{Appearance, ColorScheme, UiStyle},
+    product_url,
     ranking::{self, Evidence, Purchase, Ratings, Weights},
     storage::{self, SavedPurchase, SavedState},
     timing::{Date, Price, PurchaseTiming},
@@ -29,6 +30,7 @@ enum Action {
     Edit,
     Remove,
     Details,
+    OpenLink,
     Settings,
     Save,
     Reload,
@@ -36,7 +38,7 @@ enum Action {
 
 const ACTION_GROUPS: [&[Action]; 3] = [
     &[Action::Add, Action::Edit, Action::Remove],
-    &[Action::Details, Action::Settings],
+    &[Action::Details, Action::OpenLink, Action::Settings],
     &[Action::Save, Action::Reload],
 ];
 
@@ -47,6 +49,7 @@ impl Action {
             Self::Edit => "Edit",
             Self::Remove => "Remove",
             Self::Details => "Score details",
+            Self::OpenLink => "Open link",
             Self::Settings => "Settings",
             Self::Save => "Save",
             Self::Reload => "Reload",
@@ -68,6 +71,7 @@ impl Action {
             Self::Edit => edit_clicked,
             Self::Remove => remove_clicked,
             Self::Details => details_clicked,
+            Self::OpenLink => open_link_clicked,
             Self::Settings => settings_clicked,
             Self::Save => save_clicked,
             Self::Reload => reload_clicked,
@@ -193,6 +197,38 @@ unsafe fn dialog(parent: Widget, title: &str, accept: &str) -> (Widget, Widget) 
     gtk_container_set_border_width(area, 12);
     (d, area)
 }
+// Fit the dialog to the parent monitor's usable area, leaving room for window decorations.
+unsafe fn size_editor(parent: Widget, dialog: Widget) {
+    let display = gtk_widget_get_display(parent);
+    let window = gtk_widget_get_window(parent);
+    let mut monitor = if display.is_null() || window.is_null() {
+        null_mut()
+    } else {
+        gdk_display_get_monitor_at_window(display, window)
+    };
+    if monitor.is_null() && !display.is_null() {
+        monitor = gdk_display_get_primary_monitor(display);
+    }
+    let (width, height) = if monitor.is_null() {
+        (850, 760)
+    } else {
+        let mut area = GdkRectangle {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+        };
+        gdk_monitor_get_workarea(monitor, &mut area);
+        (
+            (area.width - 48).clamp(1, 850),
+            (area.height - 80).clamp(1, 760),
+        )
+    };
+    gtk_window_set_resizable(dialog, 1);
+    gtk_window_set_position(dialog, 4); // GTK_WIN_POS_CENTER_ON_PARENT
+    gtk_window_set_default_size(dialog, width, height);
+}
+
 unsafe fn message(parent: Widget, title: &str, body: &str, confirm: bool) -> bool {
     let d = gtk_dialog_new();
     gtk_window_set_title(d, cs(title).as_ptr());
@@ -627,6 +663,7 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         needed_in: None,
         lead_days: 0,
         price_cents: None,
+        product_url: None,
     });
     let (d, area) = dialog(
         (*app).window,
@@ -637,17 +674,17 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         },
         "Apply",
     );
-    gtk_window_set_default_size(d, 650, 540);
+    size_editor((*app).window, d);
     let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
     gtk_scrolled_window_set_policy(scroll, 1, 1);
-    gtk_scrolled_window_set_min_content_height(scroll, 360);
-    gtk_scrolled_window_set_min_content_width(scroll, 480);
     gtk_box_pack_start(area, scroll, 1, 1, 2);
     let g = grid();
     gtk_container_add(scroll, g);
     let name = entry(&p.name);
     gtk_entry_set_max_length(name, 120);
     let price = entry(&p.price_cents.map(money).unwrap_or_default());
+    let url = entry(p.product_url.as_deref().unwrap_or_default());
+    gtk_entry_set_max_length(url, 2048);
     let needs: [Widget; 6] = std::array::from_fn(|i| choice(&NEED, p.necessity[i]));
     let wants: [Widget; 6] = std::array::from_fn(|i| choice(&WANT, p.want[i]));
     // Preserve the original deadline when editing a record whose age has advanced.
@@ -668,27 +705,28 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
     section(g, 0, "ITEM");
     field(g, 1, "Item", name);
     field(g, 2, "Cost USD (blank if unknown)", price);
-    section(g, 3, "TIMING");
-    field(g, 4, "Days until needed (blank = none)", days);
-    field(g, 5, "Lead days", lead);
-    section(g, 6, "EVIDENCE");
-    field(g, 7, "Delay consequence", delay);
-    field(g, 8, "Alternative", alternative);
+    field(g, 3, "Product URL (optional)", url);
+    section(g, 4, "TIMING");
+    field(g, 5, "Days until needed (blank = none)", days);
+    field(g, 6, "Lead days", lead);
+    section(g, 7, "EVIDENCE");
+    field(g, 8, "Delay consequence", delay);
+    field(g, 9, "Alternative", alternative);
     section(
         g,
-        9,
+        10,
         "NECESSITY — residual disruption; highest rating counts",
     );
     for (i, &widget) in needs.iter().enumerate() {
-        field(g, 10 + i as i32, ranking::NECESSITY_CATEGORIES[i], widget);
+        field(g, 11 + i as i32, ranking::NECESSITY_CATEGORIES[i], widget);
     }
     section(
         g,
-        16,
+        17,
         "WANT — discretionary satisfaction; highest rating counts",
     );
     for (i, &widget) in wants.iter().enumerate() {
-        field(g, 17 + i as i32, ranking::WANT_CATEGORIES[i], widget);
+        field(g, 18 + i as i32, ranking::WANT_CATEGORIES[i], widget);
     }
     gtk_widget_show_all(d);
     gtk_widget_grab_focus(name);
@@ -702,6 +740,13 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                 return Err("Enter an item name of 1–120 characters.".into());
             }
             let price_cents = optional_money(&text(price))?;
+            let url_text = text(url);
+            let product_url = if url_text.is_empty() {
+                None
+            } else {
+                product_url::validate(&url_text)?;
+                Some(url_text)
+            };
             let day_text = text(days);
             let original_days = p
                 .needed_in
@@ -774,6 +819,7 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                 needed_in,
                 lead_days,
                 price_cents,
+                product_url,
             })
         })();
         match result {
@@ -994,6 +1040,45 @@ unsafe extern "C" fn remove_clicked(_: Widget, data: Ptr) {
             "Select a row first.",
             false,
         );
+    }
+}
+unsafe extern "C" fn open_link_clicked(_: Widget, data: Ptr) {
+    let app = data.cast::<App>();
+    let Some(id) = (*app).selected() else {
+        message((*app).window, "Open link", "Select a row first.", false);
+        return;
+    };
+    let Some(url) = (*app)
+        .state
+        .purchases
+        .iter()
+        .find(|p| p.id == id)
+        .and_then(|p| p.product_url.as_deref())
+    else {
+        message(
+            (*app).window,
+            "Open link",
+            "No product URL is set for this item.",
+            false,
+        );
+        return;
+    };
+    if let Err(error) = product_url::validate(url) {
+        message((*app).window, "Open link", &error, false);
+        return;
+    }
+    let mut error = null_mut();
+    if g_app_info_launch_default_for_uri(cs(url).as_ptr(), null_mut(), &mut error) == 0 {
+        let detail = if error.is_null() {
+            "No desktop browser could open the link.".into()
+        } else {
+            let detail = CStr::from_ptr((*(error as *const GError)).message)
+                .to_string_lossy()
+                .into_owned();
+            g_error_free(error);
+            detail
+        };
+        message((*app).window, "Open link failed", &detail, false);
     }
 }
 unsafe extern "C" fn settings_clicked(_: Widget, data: Ptr) {

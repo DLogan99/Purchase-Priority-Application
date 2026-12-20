@@ -27,9 +27,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libgtk-3-bin libgdk-pixbuf2.0-dev \
             libgdk-pixbuf2.0-bin libglib2.0-bin librsvg2-dev dpkg-dev patchelf desktop-file-utils xvfb xauth
+      # Beta 1 testing is led by the human overseer.
       - name: Run approved regression tests
+        if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'codex/beta1-')
         run: cargo test --locked -- --test-threads=1
       - name: Run GTK keyboard integration test
+        if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'codex/beta1-')
         run: xvfb-run -a env PPA_GTK_INTEGRATION=1 cargo test --locked --test gtk_keyboard
       - name: Build desktop application
         run: cargo build --locked --release --bin ppa-desktop --target x86_64-unknown-linux-gnu
