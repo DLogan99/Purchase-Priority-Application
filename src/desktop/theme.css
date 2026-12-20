@@ -1,101 +1,56 @@
-/* Embedded GTK 3 theme for a restrained, high-contrast industrial console. */
+/* Color roles are substituted from the selected local palette. */
 window, dialog, .background {
-  background-color: #101710;
-  color: #c5edac;
-  font-family: "DejaVu Sans Mono", monospace;
+  background-color: @BG@;
+  color: @TEXT@;
   font-size: 13px;
 }
-label { color: #c5edac; }
-.ppa-heading {
-  color: #d5f4b8;
-  background-color: #182218;
-  border: 1px solid #526c45;
-  padding: 7px 9px;
-  font-size: 16px;
-  font-weight: bold;
-}
-.ppa-hint { color: #a9cd91; }
-.ppa-section {
-  color: #c9efa9;
-  background-color: #1a2819;
-  border: 1px solid #526c45;
-  font-weight: bold;
-  padding: 5px 7px;
-}
-.ppa-toolbar {
-  background-color: #162116;
-  border: 1px solid #526c45;
-  padding: 5px;
-}
+label { color: @TEXT@; }
+.ppa-heading { color: @HEADING@; background-color: @PANEL@; }
+.ppa-hint { color: @MUTED@; }
+.ppa-section { color: @HEADING@; background-color: @SECTION@; font-weight: bold; }
+.ppa-toolbar, .ppa-card { background-color: @PANEL@; }
 button, entry, combobox button {
-  color: #c5edac;
+  color: @TEXT@;
   background-image: none;
-  background-color: #1c2a1b;
-  border: 1px solid #688257;
-  border-radius: 0;
+  background-color: @CONTROL@;
+  border: 1px solid @BORDER@;
   box-shadow: none;
   text-shadow: none;
-  padding: 5px 9px;
 }
-button:hover, combobox button:hover {
-  color: #e0f8c7;
-  background-color: #293d25;
-}
-button:active, button:checked { background-color: #354c2d; }
-button.primary-action {
-  color: #17170d;
-  background-color: #e7b65f;
-  border-color: #f3d184;
+button:hover, combobox button:hover { background-color: @HOVER@; }
+button:active, button:checked { background-color: @HOVER@; }
+button.primary-action, button.primary-action:hover {
+  color: @ON_ACCENT@;
+  background-color: @ACCENT@;
+  border-color: @ACCENT@;
   font-weight: bold;
 }
-button.primary-action label { color: #17170d; }
-button.primary-action:hover { background-color: #f3c875; }
-entry, textview, textview text {
-  color: #c5edac;
-  background-color: #111b11;
-}
-menu, menuitem, popover {
-  color: #c5edac;
-  background-color: #1a2819;
-}
-tooltip, tooltip.background, tooltip label {
-  color: #d5f4b8;
-  background-color: #182218;
-}
-scrollbar, scrollbar trough { background-color: #101710; }
+button.primary-action label { color: @ON_ACCENT@; }
+entry, textview, textview text { color: @TEXT@; background-color: @INPUT@; }
+menu, menuitem, popover { color: @TEXT@; background-color: @PANEL@; }
+menuitem:hover, menuitem:selected { color: @ON_ACCENT@; background-color: @ACCENT@; }
+menuitem:hover label, menuitem:selected label { color: @ON_ACCENT@; }
+tooltip, tooltip.background, tooltip label { color: @TEXT@; background-color: @PANEL@; }
+scrollbar, scrollbar trough { background-color: @BG@; }
 scrollbar slider {
-  background-color: #526c45;
-  border: 1px solid #688257;
-  border-radius: 0;
+  background-color: @BORDER@;
+  border: 1px solid @BORDER@;
   min-width: 9px;
   min-height: 9px;
 }
-menuitem:hover, menuitem:selected {
-  color: #17170d;
-  background-color: #e7b65f;
-}
-menuitem:hover label, menuitem:selected label { color: #17170d; }
-treeview.view {
-  color: #c5edac;
-  background-color: #121c12;
-}
+treeview.view { color: @TEXT@; background-color: @INPUT@; }
 treeview.view:selected, treeview.view:selected:focus {
-  color: #17170d;
-  background-color: #e7b65f;
+  color: @ON_ACCENT@;
+  background-color: @ACCENT@;
 }
-treeview header button {
-  color: #d5f4b8;
-  background-image: none;
-  background-color: #263721;
-  border: 1px solid #688257;
-  border-radius: 0;
-  font-weight: bold;
-  padding: 5px;
-}
+treeview header button { color: @HEADING@; background-color: @HEADER@; }
 button:focus, entry:focus, combobox:focus, treeview.view:focus {
-  outline-color: #f3c875;
+  outline-color: @FOCUS@;
   outline-style: solid;
   outline-width: 2px;
   outline-offset: -2px;
 }
-separator { background-color: #688257; }
+notebook header { background-color: @PANEL@; }
+notebook tab { color: @TEXT@; }
+notebook tab:checked { color: @HEADING@; background-color: @SECTION@; }
+separator { background-color: @BORDER@; }

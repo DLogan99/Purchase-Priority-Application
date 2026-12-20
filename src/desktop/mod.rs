@@ -1,7 +1,9 @@
 mod ffi;
+mod theme;
 use ffi::*;
 use purchase_priority::{
     budget::{self, BudgetCandidate, BudgetDecision},
+    preferences::{Appearance, ColorScheme, UiStyle},
     ranking::{self, Evidence, Purchase, Ratings, Weights},
     storage::{self, SavedPurchase, SavedState},
     timing::{Date, Price, PurchaseTiming},
@@ -19,7 +21,6 @@ const STRING_COLS: usize = 11;
 fn cs(s: &str) -> CString {
     CString::new(s.replace('\0', " ")).expect("NUL removed")
 }
-const THEME: &str = include_str!("theme.css");
 const CONTROL_MASK: u32 = 1 << 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,13 +79,14 @@ unsafe fn style(widget: Widget, class: &str) {
     gtk_style_context_add_class(gtk_widget_get_style_context(widget), cs(class).as_ptr());
 }
 
-unsafe fn theme_provider() -> Result<Ptr, String> {
+unsafe fn theme_provider(appearance: Appearance) -> Result<Ptr, String> {
+    let css = theme::stylesheet(appearance);
     let provider = gtk_css_provider_new();
     let mut error = null_mut();
     let loaded = gtk_css_provider_load_from_data(
         provider,
-        THEME.as_ptr().cast(),
-        THEME.len() as isize,
+        css.as_ptr().cast(),
+        css.len() as isize,
         &mut error,
     );
     if loaded == 0 {
@@ -104,17 +106,25 @@ unsafe fn theme_provider() -> Result<Ptr, String> {
     Ok(provider)
 }
 
-unsafe fn install_theme() -> Result<(), String> {
+// The screen and the caller each retain a reference until remove_theme.
+unsafe fn install_theme(appearance: Appearance) -> Result<Ptr, String> {
     let screen = gdk_screen_get_default();
     if screen.is_null() {
         return Err("Cannot find the desktop screen.".into());
     }
-    let provider = theme_provider()?;
-    // GTK retains the provider for the screen.
+    let provider = theme_provider(appearance)?;
     gtk_style_context_add_provider_for_screen(screen, provider, 600);
-    g_object_unref(provider);
-    Ok(())
+    Ok(provider)
 }
+
+unsafe fn remove_theme(provider: Ptr) {
+    let screen = gdk_screen_get_default();
+    if !screen.is_null() {
+        gtk_style_context_remove_provider_for_screen(screen, provider);
+    }
+    g_object_unref(provider);
+}
+
 unsafe fn text(w: Widget) -> String {
     CStr::from_ptr(gtk_entry_get_text(w))
         .to_string_lossy()
@@ -292,6 +302,101 @@ fn data_path() -> Result<PathBuf, String> {
         .ok_or("HOME or XDG_DATA_HOME must be set")?;
     Ok(base.join("ppa/state.ppa"))
 }
+// Layout chrome is independent from the data view and the color palette.
+struct Chrome {
+    heading: Widget,
+    cards: Widget,
+    card_count: Widget,
+    card_budget: Widget,
+    card_date: Widget,
+    controls_label: Widget,
+    compact_title: Widget,
+    hints: Widget,
+    register_heading: Widget,
+}
+
+impl Chrome {
+    unsafe fn new(layout: Widget) -> (Self, Widget) {
+        let heading = styled_label("PURCHASE PRIORITY  /  CONTROL CONSOLE", "ppa-heading");
+        gtk_box_pack_start(layout, heading, 0, 0, 2);
+
+        let cards = gtk_box_new(0, 8);
+        gtk_box_pack_start(layout, cards, 0, 0, 2);
+        let card = |title: &str| {
+            let panel = gtk_box_new(1, 3);
+            style(panel, "ppa-card");
+            gtk_box_pack_start(cards, panel, 1, 1, 0);
+            gtk_box_pack_start(panel, styled_label(title, "ppa-hint"), 0, 0, 0);
+            let value = styled_label("—", "ppa-card-value");
+            gtk_box_pack_start(panel, value, 0, 0, 0);
+            value
+        };
+        let card_count = card("REGISTER ITEMS");
+        let card_budget = card("AVAILABLE BUDGET");
+        let card_date = card("REFERENCE DATE");
+
+        let toolbar = gtk_box_new(0, 6);
+        style(toolbar, "ppa-toolbar");
+        gtk_box_pack_start(layout, toolbar, 0, 0, 2);
+        let compact_title = styled_label("Purchase Priority", "ppa-compact-title");
+        gtk_box_pack_start(toolbar, compact_title, 0, 0, 4);
+        let controls_label = styled_label("CONTROLS", "ppa-hint");
+        gtk_box_pack_start(toolbar, controls_label, 0, 0, 4);
+
+        let hints = styled_label(
+            "Ctrl+N  Add     Ctrl+E  Edit     Ctrl+S  Save     Type in the register to find an item",
+            "ppa-hint",
+        );
+        gtk_box_pack_start(layout, hints, 0, 0, 2);
+        let register_heading = styled_label("PRIORITY REGISTER", "ppa-section");
+        gtk_box_pack_start(layout, register_heading, 0, 0, 2);
+        (
+            Self {
+                heading,
+                cards,
+                card_count,
+                card_budget,
+                card_date,
+                controls_label,
+                compact_title,
+                hints,
+                register_heading,
+            },
+            toolbar,
+        )
+    }
+
+    unsafe fn apply(&self, layout: UiStyle) {
+        let reactor = layout == UiStyle::Reactor;
+        let modern = layout == UiStyle::Modern;
+        let minimal = layout == UiStyle::Minimal;
+        gtk_label_set_text(
+            self.heading,
+            cs(if reactor {
+                "PURCHASE PRIORITY  /  CONTROL CONSOLE"
+            } else {
+                "Purchase Priority"
+            })
+            .as_ptr(),
+        );
+        gtk_widget_set_visible(self.heading, (!minimal) as i32);
+        gtk_widget_set_visible(self.cards, modern as i32);
+        gtk_widget_set_visible(self.controls_label, reactor as i32);
+        gtk_widget_set_visible(self.compact_title, minimal as i32);
+        gtk_widget_set_visible(self.hints, (!minimal) as i32);
+        gtk_widget_set_visible(self.register_heading, (!minimal) as i32);
+    }
+
+    unsafe fn update(&self, count: usize, remaining: Option<u64>, date: &str) {
+        gtk_label_set_text(self.card_count, cs(&count.to_string()).as_ptr());
+        let budget = remaining
+            .map(|c| format!("${}", money(c)))
+            .unwrap_or_else(|| "Not set".into());
+        gtk_label_set_text(self.card_budget, cs(&budget).as_ptr());
+        gtk_label_set_text(self.card_date, cs(date).as_ptr());
+    }
+}
+
 struct App {
     state: SavedState,
     path: PathBuf,
@@ -300,6 +405,8 @@ struct App {
     view: Widget,
     summary: Widget,
     empty_hint: Widget,
+    chrome: Chrome,
+    theme_provider: Ptr,
     dirty: bool,
 }
 fn initial() -> Result<SavedState, String> {
@@ -309,6 +416,7 @@ fn initial() -> Result<SavedState, String> {
         budget_cents: None,
         as_of: unsafe { local_today()? },
         follow_today: true,
+        appearance: Appearance::default(),
         purchases: vec![],
     })
 }
@@ -370,6 +478,8 @@ impl App {
             .budget_cents
             .map(|b| budget::select(b, &candidates))
             .transpose()?;
+        let selected = self.selected();
+        let selection = gtk_tree_view_get_selection(self.view);
         gtk_list_store_clear(self.store);
         for (i, r) in ranks.iter().enumerate() {
             let price = r
@@ -410,7 +520,15 @@ impl App {
             for (col, value) in values.iter().enumerate() {
                 gtk_list_store_set(self.store, iter, col as i32, cs(value).as_ptr(), -1_i32);
             }
+            if selected == Some(r.purchase.id) {
+                gtk_tree_selection_select_iter(selection, iter);
+            }
         }
+        self.chrome.update(
+            ranks.len(),
+            plan.as_ref().map(|p| p.remaining_cents),
+            &self.state.as_of,
+        );
         let budget = match (&plan, self.state.budget_cents) {
             (Some(p), Some(b)) => format!(
                 "Budget ${}   |   Remaining ${}",
@@ -428,6 +546,16 @@ impl App {
         );
         gtk_label_set_text(self.summary, cs(&summary).as_ptr());
         gtk_widget_set_visible(self.empty_hint, ranks.is_empty() as i32);
+        Ok(())
+    }
+    // Install the new provider first so a parse failure leaves the current UI intact.
+    unsafe fn apply_appearance(&mut self, appearance: Appearance) -> Result<(), String> {
+        if self.state.appearance != appearance {
+            let provider = install_theme(appearance)?;
+            remove_theme(self.theme_provider);
+            self.theme_provider = provider;
+        }
+        self.chrome.apply(appearance.style);
         Ok(())
     }
     unsafe fn refresh(&mut self) {
@@ -671,22 +799,85 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
 
 unsafe fn settings(app: *mut App) {
     let state = (*app).state.clone();
-    let (d, area) = dialog((*app).window, "Register settings", "Apply");
-    let g = grid();
-    gtk_box_pack_start(area, g, 0, 0, 2);
-    let budget = entry(&state.budget_cents.map(money).unwrap_or_default());
+    let (d, area) = dialog((*app).window, "Settings", "Apply");
+    gtk_window_set_default_size(d, 580, 340);
+    let notebook = gtk_notebook_new();
+    gtk_box_pack_start(area, notebook, 1, 1, 2);
+
+    let appearance_page = grid();
+    gtk_container_set_border_width(appearance_page, 12);
+    let style_names: Vec<_> = UiStyle::ALL.iter().map(|v| v.label()).collect();
+    let scheme_names: Vec<_> = ColorScheme::ALL.iter().map(|v| v.label()).collect();
+    let style_index = UiStyle::ALL
+        .iter()
+        .position(|v| *v == state.appearance.style)
+        .unwrap_or(0);
+    let scheme_index = ColorScheme::ALL
+        .iter()
+        .position(|v| *v == state.appearance.scheme)
+        .unwrap_or(0);
+    let ui_style = choice(&style_names, style_index as u8);
+    let scheme = choice(&scheme_names, scheme_index as u8);
+    field(appearance_page, 0, "Interface style", ui_style);
+    field(appearance_page, 1, "Color scheme", scheme);
+    gtk_grid_attach(
+        appearance_page,
+        styled_label(
+            "Styles change the layout. Color schemes apply to every style.",
+            "ppa-hint",
+        ),
+        0,
+        2,
+        2,
+        1,
+    );
+    gtk_notebook_append_page(notebook, appearance_page, label("Appearance"));
+
+    let scoring_page = grid();
+    gtk_container_set_border_width(scoring_page, 12);
     let n = entry(&state.weights[0].to_string());
     let u = entry(&state.weights[1].to_string());
     let w = entry(&state.weights[2].to_string());
+    field(scoring_page, 0, "Necessity weight", n);
+    field(scoring_page, 1, "Urgency weight", u);
+    field(scoring_page, 2, "Want weight", w);
+    gtk_grid_attach(
+        scoring_page,
+        styled_label(
+            "Weights are nonnegative whole numbers. At least one must be positive.",
+            "ppa-hint",
+        ),
+        0,
+        3,
+        2,
+        1,
+    );
+    gtk_notebook_append_page(notebook, scoring_page, label("Scoring"));
+
+    let general_page = grid();
+    gtk_container_set_border_width(general_page, 12);
+    let budget = entry(&state.budget_cents.map(money).unwrap_or_default());
     let follow = gtk_check_button_new_with_label(cs("Use today's local date").as_ptr());
     gtk_toggle_button_set_active(follow, state.follow_today as i32);
     let date = entry(&state.as_of);
-    field(g, 0, "Budget USD (blank = no budget)", budget);
-    field(g, 1, "Necessity weight", n);
-    field(g, 2, "Urgency weight", u);
-    field(g, 3, "Want weight", w);
-    field(g, 4, "Date mode", follow);
-    field(g, 5, "Reference date YYYY-MM-DD", date);
+    let path = entry(&(*app).path.to_string_lossy());
+    gtk_editable_set_editable(path, 0);
+    field(general_page, 0, "Budget USD (blank = no budget)", budget);
+    field(general_page, 1, "Date mode", follow);
+    field(general_page, 2, "Reference date YYYY-MM-DD", date);
+    field(general_page, 3, "Local data file", path);
+    gtk_notebook_append_page(notebook, general_page, label("Budget & date"));
+
+    gtk_box_pack_start(
+        area,
+        styled_label(
+            "Apply updates this session. Save the register to keep your settings.",
+            "ppa-hint",
+        ),
+        0,
+        0,
+        5,
+    );
     gtk_widget_show_all(d);
     loop {
         if gtk_dialog_run(d) != OK {
@@ -709,15 +900,34 @@ unsafe fn settings(app: *mut App) {
                 text(date).trim().to_string()
             };
             date.parse::<Date>()?;
-            Ok((budget, weights, follow, date))
+            let style = UiStyle::ALL
+                .get(gtk_combo_box_get_active(ui_style) as usize)
+                .copied()
+                .ok_or("Choose an interface style.")?;
+            let scheme = ColorScheme::ALL
+                .get(gtk_combo_box_get_active(scheme) as usize)
+                .copied()
+                .ok_or("Choose a color scheme.")?;
+            Ok((budget, weights, follow, date, Appearance { style, scheme }))
         })();
         match result {
-            Ok((budget, weights, follow, date)) => {
-                (*app).state.budget_cents = budget;
-                (*app).state.weights = weights;
-                (*app).state.follow_today = follow;
-                (*app).state.as_of = date;
-                (*app).dirty = true;
+            Ok((budget, weights, follow, date, appearance)) => {
+                if let Err(e) = (*app).apply_appearance(appearance) {
+                    message(d, "Appearance failed", &e, false);
+                    continue;
+                }
+                let state = &mut (*app).state;
+                let changed = state.budget_cents != budget
+                    || state.weights != weights
+                    || state.follow_today != follow
+                    || state.as_of != date
+                    || state.appearance != appearance;
+                state.budget_cents = budget;
+                state.weights = weights;
+                state.follow_today = follow;
+                state.as_of = date;
+                state.appearance = appearance;
+                (*app).dirty |= changed;
                 (*app).refresh();
                 break;
             }
@@ -806,6 +1016,10 @@ unsafe extern "C" fn reload_clicked(_: Widget, data: Ptr) {
     }
     match storage::load(&(*app).path) {
         Ok(state) => {
+            if let Err(e) = (*app).apply_appearance(state.appearance) {
+                message((*app).window, "Appearance failed", &e, false);
+                return;
+            }
             (*app).state = state;
             (*app).dirty = false;
             (*app).refresh();
@@ -938,7 +1152,6 @@ pub fn run() -> Result<(), String> {
                 "Cannot open a graphical display. Run from a Linux desktop session.".into(),
             );
         }
-        install_theme()?;
         let path = data_path()?;
         if path.as_os_str().is_empty() {
             return Err("Data file path is empty.".into());
@@ -948,6 +1161,7 @@ pub fn run() -> Result<(), String> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => initial()?,
             Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
         };
+        let theme_provider = install_theme(state.appearance)?;
         let window = gtk_window_new(0);
         gtk_window_set_title(window, cs("Purchase Priority Register").as_ptr());
         gtk_window_set_default_size(window, 1060, 540);
@@ -955,31 +1169,9 @@ pub fn run() -> Result<(), String> {
         let layout = gtk_box_new(1, 6);
         gtk_container_set_border_width(layout, 10);
         gtk_container_add(window, layout);
-        gtk_box_pack_start(
-            layout,
-            styled_label("PURCHASE PRIORITY  /  CONTROL CONSOLE", "ppa-heading"),
-            0,
-            0,
-            2,
-        );
-        let toolbar = gtk_box_new(0, 6);
-        style(toolbar, "ppa-toolbar");
-        gtk_box_pack_start(layout, toolbar, 0, 0, 2);
-        gtk_box_pack_start(toolbar, styled_label("CONTROLS", "ppa-hint"), 0, 0, 4);
+        let (chrome, toolbar) = Chrome::new(layout);
         let accelerators = gtk_accel_group_new();
         gtk_window_add_accel_group(window, accelerators);
-        let hints = styled_label(
-            "Ctrl+N  Add     Ctrl+E  Edit     Ctrl+S  Save     Type in the register to find an item",
-            "ppa-hint",
-        );
-        gtk_box_pack_start(layout, hints, 0, 0, 2);
-        gtk_box_pack_start(
-            layout,
-            styled_label("PRIORITY REGISTER", "ppa-section"),
-            0,
-            0,
-            2,
-        );
         let empty_hint = styled_label(
             "No purchases yet. Press Ctrl+N or choose Add to enter your first item.",
             "ppa-section",
@@ -1041,6 +1233,8 @@ pub fn run() -> Result<(), String> {
             view,
             summary,
             empty_hint,
+            chrome,
+            theme_provider,
             dirty: false,
         }));
         for (index, group) in ACTION_GROUPS.iter().enumerate() {
@@ -1072,8 +1266,10 @@ pub fn run() -> Result<(), String> {
         );
         (*app).refresh();
         gtk_widget_show_all(window);
+        (*app).chrome.apply((*app).state.appearance.style);
         gtk_widget_grab_focus(view);
         gtk_main();
+        remove_theme((*app).theme_provider);
         drop(Box::from_raw(app));
         Ok(())
     }
@@ -1094,10 +1290,12 @@ pub(crate) fn verify_gtk_ui() {
             0,
             "X11 display required"
         );
-        install_theme().unwrap();
+        let original = Appearance::default();
+        let mut provider = install_theme(original).unwrap();
         let window = gtk_window_new(0);
-        let container = gtk_box_new(0, 2);
+        let container = gtk_box_new(1, 2);
         gtk_container_add(window, container);
+        let (chrome, toolbar) = Chrome::new(container);
         let group = gtk_accel_group_new();
         gtk_window_add_accel_group(window, group);
         let counts = [
@@ -1108,7 +1306,7 @@ pub(crate) fn verify_gtk_ui() {
         let actions = [Action::Add, Action::Edit, Action::Save];
         for (action, count) in actions.into_iter().zip(&counts) {
             let widget = gtk_button_new_with_label(cs(action.label()).as_ptr());
-            gtk_box_pack_start(container, widget, 0, 0, 0);
+            gtk_box_pack_start(toolbar, widget, 0, 0, 0);
             bind_shortcut(widget, action, group);
             g_signal_connect_data(
                 widget,
@@ -1120,6 +1318,35 @@ pub(crate) fn verify_gtk_ui() {
             );
         }
         gtk_widget_show_all(window);
+        // Exercise every embedded stylesheet and layout, then restore the
+        // original choice. GTK is initialized and used on this main thread.
+        for style in UiStyle::ALL {
+            for scheme in ColorScheme::ALL {
+                let next = install_theme(Appearance { style, scheme }).unwrap();
+                remove_theme(provider);
+                provider = next;
+                chrome.apply(style);
+                chrome.update(3, Some(1234), "2026-12-19");
+                assert_eq!(
+                    gtk_widget_get_visible(chrome.cards) != 0,
+                    style == UiStyle::Modern
+                );
+                assert_eq!(
+                    gtk_widget_get_visible(chrome.heading) != 0,
+                    style != UiStyle::Minimal
+                );
+                assert_eq!(
+                    gtk_widget_get_visible(chrome.compact_title) != 0,
+                    style == UiStyle::Minimal
+                );
+            }
+        }
+        let restored = install_theme(original).unwrap();
+        remove_theme(provider);
+        provider = restored;
+        chrome.apply(original.style);
+        assert_ne!(gtk_widget_get_visible(chrome.heading), 0);
+        assert_eq!(gtk_widget_get_visible(chrome.cards), 0);
         for (index, action) in actions.into_iter().enumerate() {
             let (key, _) = action.shortcut().unwrap();
             assert_ne!(gtk_accel_groups_activate(window, key, CONTROL_MASK), 0);
@@ -1129,6 +1356,7 @@ pub(crate) fn verify_gtk_ui() {
         // Destroy the widgets while the callback data is still alive.
         gtk_widget_destroy(window);
         g_object_unref(group);
+        remove_theme(provider);
     }
 }
 

@@ -1,5 +1,6 @@
 //! Versioned local snapshots. Loading validates the entire snapshot before returning it.
 
+use crate::preferences::Appearance;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -8,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const HEADER: &str = "PPA\t4";
+const HEADER: &str = "PPA\t5";
+const V4_HEADER: &str = "PPA\t4";
 const V3_HEADER: &str = "PPA\t3";
 const V2_HEADER: &str = "PPA\t2";
 const V1_HEADER: &str = "PPA\t1";
@@ -23,6 +25,7 @@ pub struct SavedState {
     pub budget_cents: Option<u64>,
     pub as_of: String,
     pub follow_today: bool,
+    pub appearance: Appearance,
     pub purchases: Vec<SavedPurchase>,
 }
 
@@ -223,14 +226,16 @@ fn read_categories(value: &str, version: u8) -> Result<[u8; 6], String> {
 fn serialize(state: &SavedState) -> Result<String, String> {
     validate(state)?;
     let mut text = format!(
-        "{HEADER}\nweights\t{}\t{}\t{}\nbudget\t{}\nas_of\t{}\nrevision\t{}\nfollow_today\t{}\n",
+        "{HEADER}\nweights\t{}\t{}\t{}\nbudget\t{}\nas_of\t{}\nrevision\t{}\nfollow_today\t{}\nappearance\t{}\t{}\n",
         state.weights[0],
         state.weights[1],
         state.weights[2],
         show_optional(state.budget_cents),
         state.as_of,
         state.revision,
-        state.follow_today
+        state.follow_today,
+        state.appearance.style.as_str(),
+        state.appearance.scheme.as_str()
     );
     for p in &state.purchases {
         text.push_str(&format!(
@@ -256,7 +261,8 @@ fn serialize(state: &SavedState) -> Result<String, String> {
 fn deserialize(text: &str) -> Result<SavedState, String> {
     let mut lines = text.lines();
     let version = match lines.next() {
-        Some(HEADER) => 4,
+        Some(HEADER) => 5,
+        Some(V4_HEADER) => 4,
         Some(V3_HEADER) => 3,
         Some(V2_HEADER) => 2,
         Some(V1_HEADER) => 1,
@@ -316,6 +322,22 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
         };
         (revision, follow)
     };
+    let appearance = if version >= 5 {
+        let row: Vec<_> = lines
+            .next()
+            .ok_or("missing appearance")?
+            .split('\t')
+            .collect();
+        if row.len() != 3 || row[0] != "appearance" {
+            return Err("invalid appearance row".into());
+        }
+        Appearance {
+            style: row[1].parse()?,
+            scheme: row[2].parse()?,
+        }
+    } else {
+        Appearance::default()
+    };
     let mut purchases = Vec::new();
     for (index, line) in lines.enumerate() {
         let fields: Vec<_> = line.split('\t').collect();
@@ -349,6 +371,7 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
         budget_cents,
         as_of,
         follow_today,
+        appearance,
         purchases,
     };
     validate(&state)?;
@@ -488,6 +511,7 @@ pub fn save(path: &Path, state: &SavedState) -> Result<u64, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::preferences::{ColorScheme, UiStyle};
 
     const PURCHASE: &str = "purchase\t1\tBoots\t5\t2\t4\tfalse\t2026-12-01\t10\t2\t12000\n";
 
@@ -529,6 +553,29 @@ mod tests {
         assert!(save(&path, &stale).is_err());
         assert_eq!(load(&path).unwrap(), state);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn appearance_round_trips_and_older_snapshots_use_defaults() {
+        let fixture = "PPA\t4\nweights\t50\t30\t20\nbudget\t15000\nas_of\t2026-12-12\nrevision\t7\nfollow_today\tfalse\npurchase\t1\tBoots\t0,0,0,0,0,5\t0,0,0,0,0,2\t4\tfalse\t2026-12-01\t10\t2\t12000\n";
+        let mut state = deserialize(fixture).unwrap();
+        assert_eq!(state.appearance, Appearance::default());
+        state.appearance = Appearance {
+            style: UiStyle::Minimal,
+            scheme: ColorScheme::Ice,
+        };
+        let encoded = serialize(&state).unwrap();
+        assert!(encoded.starts_with(HEADER));
+        assert!(encoded.contains("appearance\tminimal\tice\n"));
+        assert_eq!(deserialize(&encoded).unwrap(), state);
+        assert!(deserialize(
+            &encoded.replace("appearance\tminimal\tice", "appearance\tunknown\tice")
+        )
+        .is_err());
+        assert!(deserialize(
+            &encoded.replace("appearance\tminimal\tice", "appearance\tminimal\tunknown")
+        )
+        .is_err());
     }
 
     #[test]
