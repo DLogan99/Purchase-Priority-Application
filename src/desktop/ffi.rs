@@ -77,6 +77,10 @@ extern "C" {
     pub fn gtk_accel_groups_activate(object: Ptr, key: c_uint, modifiers: c_uint) -> c_int;
     pub fn gtk_separator_new(orientation: c_int) -> Widget;
     pub fn gtk_tree_view_set_search_column(view: Widget, column: c_int);
+    pub fn gtk_tree_view_get_column(view: Widget, index: c_int) -> Widget;
+    pub fn gtk_tree_view_column_set_clickable(column: Widget, clickable: c_int);
+    pub fn gtk_tree_view_column_set_sort_indicator(column: Widget, setting: c_int);
+    pub fn gtk_tree_view_column_set_sort_order(column: Widget, order: c_int);
     pub fn gtk_tree_view_column_set_alignment(column: Widget, alignment: f32);
     pub fn gtk_container_add(container: Widget, widget: Widget);
     pub fn gtk_container_set_border_width(container: Widget, width: c_uint);
@@ -124,6 +128,19 @@ extern "C" {
         width: c_int,
         height: c_int,
     );
+    pub fn gtk_file_chooser_native_new(
+        title: *const c_char,
+        parent: Widget,
+        action: c_int,
+        accept_label: *const c_char,
+        cancel_label: *const c_char,
+    ) -> Ptr;
+    pub fn gtk_file_chooser_set_current_name(chooser: Ptr, name: *const c_char);
+    pub fn gtk_file_chooser_set_local_only(chooser: Ptr, local_only: c_int);
+    pub fn gtk_file_chooser_set_do_overwrite_confirmation(chooser: Ptr, confirm: c_int);
+    pub fn gtk_file_chooser_get_filename(chooser: Ptr) -> *mut c_char;
+    pub fn gtk_native_dialog_run(dialog: Ptr) -> c_int;
+    pub fn gtk_native_dialog_destroy(dialog: Ptr);
     pub fn gtk_dialog_new() -> Widget;
     pub fn gtk_dialog_get_content_area(dialog: Widget) -> Widget;
     pub fn gtk_dialog_add_button(dialog: Widget, text: *const c_char, response: c_int) -> Widget;
@@ -177,6 +194,8 @@ extern "C" {
 extern "C" {
     pub fn g_type_from_name(name: *const c_char) -> GType;
     pub fn g_object_unref(object: Ptr);
+    pub fn g_object_set_data(object: Ptr, key: *const c_char, data: Ptr);
+    pub fn g_object_get_data(object: Ptr, key: *const c_char) -> Ptr;
     pub fn g_object_set(object: Ptr, first_property: *const c_char, ...);
     pub fn g_signal_connect_data(
         instance: Ptr,

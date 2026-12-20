@@ -3,6 +3,7 @@ mod theme;
 use ffi::*;
 use purchase_priority::{
     budget::{self, BudgetCandidate, BudgetDecision},
+    comparison::{self, OwnedImpact},
     preferences::{Appearance, ColorScheme, UiStyle},
     product_url,
     ranking::{self, Evidence, Purchase, Ratings, Weights},
@@ -18,6 +19,19 @@ use std::{
 const OK: i32 = 1;
 const CANCEL: i32 = 0;
 const STRING_COLS: usize = 11;
+const TITLES: [&str; STRING_COLS] = [
+    "ID",
+    "Item",
+    "Recommendation",
+    "Added",
+    "Cost",
+    "Needed",
+    "N",
+    "U",
+    "W",
+    "Score",
+    "Budget",
+];
 
 fn cs(s: &str) -> CString {
     CString::new(s.replace('\0', " ")).expect("NUL removed")
@@ -33,13 +47,14 @@ enum Action {
     OpenLink,
     Settings,
     Save,
+    Export,
     Reload,
 }
 
 const ACTION_GROUPS: [&[Action]; 3] = [
     &[Action::Add, Action::Edit, Action::Remove],
     &[Action::Details, Action::OpenLink, Action::Settings],
-    &[Action::Save, Action::Reload],
+    &[Action::Save, Action::Export, Action::Reload],
 ];
 
 impl Action {
@@ -52,6 +67,7 @@ impl Action {
             Self::OpenLink => "Open link",
             Self::Settings => "Settings",
             Self::Save => "Save",
+            Self::Export => "Export CSV",
             Self::Reload => "Reload",
         }
     }
@@ -74,6 +90,7 @@ impl Action {
             Self::OpenLink => open_link_clicked,
             Self::Settings => settings_clicked,
             Self::Save => save_clicked,
+            Self::Export => export_clicked,
             Self::Reload => reload_clicked,
         }
     }
@@ -380,7 +397,7 @@ impl Chrome {
         gtk_box_pack_start(toolbar, controls_label, 0, 0, 4);
 
         let hints = styled_label(
-            "Ctrl+N  Add     Ctrl+E  Edit     Ctrl+S  Save     Type in the register to find an item",
+            "Ctrl+N  Add     Ctrl+E  Edit     Ctrl+S  Save     Click headers to sort     Type to find an item",
             "ppa-hint",
         );
         gtk_box_pack_start(layout, hints, 0, 0, 2);
@@ -444,6 +461,8 @@ struct App {
     chrome: Chrome,
     theme_provider: Ptr,
     dirty: bool,
+    sort: Option<(usize, bool)>,
+    visible_rows: Vec<(u32, [String; STRING_COLS])>,
 }
 fn initial() -> Result<SavedState, String> {
     Ok(SavedState {
@@ -514,10 +533,69 @@ impl App {
             .budget_cents
             .map(|b| budget::select(b, &candidates))
             .transpose()?;
+        // Allocation always uses ranking order. Sorting changes only the displayed rows.
+        let recommendation = |i: usize| {
+            let r = &ranks[i];
+            plan.as_ref()
+                .map_or(r.recommendation, |p| {
+                    budget::constrain_recommendation(r.recommendation, p.lines[i].decision)
+                })
+                .label()
+        };
+        let mut order: Vec<_> = (0..ranks.len()).collect();
+        if let Some((column, descending)) = self.sort {
+            order.sort_by(|&a, &b| {
+                let (x, y) = (&ranks[a], &ranks[b]);
+                let cmp = match column {
+                    0 => x.purchase.id.cmp(&y.purchase.id),
+                    1 => x
+                        .purchase
+                        .name
+                        .to_lowercase()
+                        .cmp(&y.purchase.name.to_lowercase()),
+                    2 => recommendation(a).cmp(recommendation(b)),
+                    3 => x
+                        .purchase
+                        .timing
+                        .added
+                        .to_string()
+                        .cmp(&y.purchase.timing.added.to_string()),
+                    4 => x
+                        .purchase
+                        .timing
+                        .price
+                        .map(Price::cents)
+                        .cmp(&y.purchase.timing.price.map(Price::cents)),
+                    5 => x.days_until_needed.cmp(&y.days_until_needed),
+                    6 => x
+                        .breakdown
+                        .necessity
+                        .rating
+                        .cmp(&y.breakdown.necessity.rating),
+                    7 => x.breakdown.urgency.rating.cmp(&y.breakdown.urgency.rating),
+                    8 => x.breakdown.want.rating.cmp(&y.breakdown.want.rating),
+                    9 => x.score.cmp(&y.score),
+                    10 => {
+                        let status = |i: usize| {
+                            plan.as_ref().map_or_else(
+                                || "No budget".into(),
+                                |p| decision_text(p.lines[i].decision),
+                            )
+                        };
+                        status(a).cmp(&status(b))
+                    }
+                    _ => std::cmp::Ordering::Equal,
+                };
+                let cmp = if descending { cmp.reverse() } else { cmp };
+                cmp.then_with(|| x.purchase.id.cmp(&y.purchase.id))
+            });
+        }
         let selected = self.selected();
         let selection = gtk_tree_view_get_selection(self.view);
         gtk_list_store_clear(self.store);
-        for (i, r) in ranks.iter().enumerate() {
+        self.visible_rows.clear();
+        for i in order {
+            let r = &ranks[i];
             let price = r
                 .purchase
                 .timing
@@ -556,6 +634,7 @@ impl App {
             for (col, value) in values.iter().enumerate() {
                 gtk_list_store_set(self.store, iter, col as i32, cs(value).as_ptr(), -1_i32);
             }
+            self.visible_rows.push((r.purchase.id, values));
             if selected == Some(r.purchase.id) {
                 gtk_tree_selection_select_iter(selection, iter);
             }
@@ -664,6 +743,11 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         lead_days: 0,
         price_cents: None,
         product_url: None,
+        owned_item: None,
+        owned_impact: None,
+        reference_unit_cents: None,
+        candidate_unit_cents: None,
+        comparison_unit: None,
     });
     let (d, area) = dialog(
         (*app).window,
@@ -728,6 +812,31 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
     for (i, &widget) in wants.iter().enumerate() {
         field(g, 18 + i as i32, ranking::WANT_CATEGORIES[i], widget);
     }
+    section(
+        g,
+        24,
+        "OPTIONAL COMPARISON EVIDENCE — does not change score",
+    );
+    let owned_item = entry(p.owned_item.as_deref().unwrap_or_default());
+    gtk_entry_set_max_length(owned_item, 120);
+    let impact = gtk_combo_box_text_new();
+    for label in ["Not recorded", "Helps", "Neutral", "Hinders"] {
+        gtk_combo_box_text_append_text(impact, cs(label).as_ptr());
+    }
+    let impact_index = p
+        .owned_impact
+        .and_then(|v| OwnedImpact::ALL.iter().position(|&i| i == v))
+        .map_or(0, |i| i + 1);
+    gtk_combo_box_set_active(impact, impact_index as i32);
+    let unit = entry(p.comparison_unit.as_deref().unwrap_or_default());
+    gtk_entry_set_max_length(unit, 120);
+    let reference = entry(&p.reference_unit_cents.map(money).unwrap_or_default());
+    let candidate = entry(&p.candidate_unit_cents.map(money).unwrap_or_default());
+    field(g, 25, "Owned item (optional)", owned_item);
+    field(g, 26, "Effect on owned item", impact);
+    field(g, 27, "Same unit (e.g. per liter)", unit);
+    field(g, 28, "Reference USD / unit", reference);
+    field(g, 29, "Candidate USD / unit", candidate);
     gtk_widget_show_all(d);
     gtk_widget_grab_focus(name);
     loop {
@@ -740,6 +849,35 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                 return Err("Enter an item name of 1–120 characters.".into());
             }
             let price_cents = optional_money(&text(price))?;
+            let optional_text = |widget: Widget| -> Result<Option<String>, String> {
+                let value = text(widget).trim().to_owned();
+                if value.chars().count() > 120 || value.chars().any(char::is_control) {
+                    return Err(
+                        "Comparison descriptions must be at most 120 characters without controls."
+                            .into(),
+                    );
+                }
+                Ok((!value.is_empty()).then_some(value))
+            };
+            let owned_item = optional_text(owned_item)?;
+            let owned_impact = match gtk_combo_box_get_active(impact) {
+                0 => None,
+                n @ 1..=3 => Some(OwnedImpact::ALL[(n - 1) as usize]),
+                _ => return Err("Choose an owned-item effect.".into()),
+            };
+            if owned_item.is_some() != owned_impact.is_some() {
+                return Err(
+                    "Provide both an owned item and its effect, or leave both blank.".into(),
+                );
+            }
+            let comparison_unit = optional_text(unit)?;
+            let reference_unit_cents = optional_money(&text(reference))?;
+            let candidate_unit_cents = optional_money(&text(candidate))?;
+            if (reference_unit_cents.is_some() || candidate_unit_cents.is_some())
+                && comparison_unit.is_none()
+            {
+                return Err("Enter the common unit for the price comparison.".into());
+            }
             let url_text = text(url);
             let product_url = if url_text.is_empty() {
                 None
@@ -820,6 +958,11 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                 lead_days,
                 price_cents,
                 product_url,
+                owned_item,
+                owned_impact,
+                reference_unit_cents,
+                candidate_unit_cents,
+                comparison_unit,
             })
         })();
         match result {
@@ -1005,6 +1148,233 @@ unsafe fn save(app: *mut App) -> bool {
             message((*app).window, "Save failed", &e, false);
             false
         }
+    }
+}
+
+unsafe extern "C" fn sort_clicked(column: Widget, data: Ptr) {
+    let app = data.cast::<App>();
+    let index = (g_object_get_data(column, cs("ppa-column").as_ptr()) as usize).wrapping_sub(1);
+    if index >= STRING_COLS {
+        return;
+    }
+    let descending = (*app).sort.is_some_and(|(i, desc)| i == index && !desc);
+    (*app).sort = Some((index, descending));
+    for i in 0..STRING_COLS {
+        let col = gtk_tree_view_get_column((*app).view, i as i32);
+        gtk_tree_view_column_set_sort_indicator(col, (i == index) as i32);
+        if i == index {
+            gtk_tree_view_column_set_sort_order(col, if descending { 1 } else { 0 });
+        }
+    }
+    (*app).refresh();
+}
+
+// Quote every field and neutralize spreadsheet formula prefixes in user-controlled text.
+fn csv_field(value: &str) -> String {
+    let first = value.trim_start_matches(char::is_whitespace).chars().next();
+    let dangerous = value.starts_with(['\t', '\r', '\n'])
+        || first.is_some_and(|c| matches!(c, '=' | '+' | '-' | '@') || c.is_control());
+    let prefix = if dangerous { "'" } else { "" };
+    format!("\"{prefix}{}\"", value.replace('"', "\"\""))
+}
+
+// Resolve existing symlinks even when the final file does not exist yet.
+fn resolve_export_path(path: &std::path::Path, depth: usize) -> std::io::Result<PathBuf> {
+    use std::path::Component;
+    if depth > 40 {
+        return Err(std::io::Error::other("Too many symbolic links"));
+    }
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    let mut resolved = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::RootDir | Component::Prefix(_) => resolved.push(component.as_os_str()),
+            Component::CurDir => (),
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            Component::Normal(name) => {
+                let next = resolved.join(name);
+                match std::fs::symlink_metadata(&next) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        let link = std::fs::read_link(&next)?;
+                        let target = if link.is_absolute() {
+                            link
+                        } else {
+                            resolved.join(link)
+                        };
+                        resolved = resolve_export_path(&target, depth + 1)?;
+                    }
+                    Ok(_) => resolved = next,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => resolved = next,
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+    }
+    Ok(resolved)
+}
+
+// Write beside the destination and rename only after a complete write. This avoids
+// truncating an existing file through a link or leaving a partial CSV on failure.
+fn write_export(
+    path: &std::path::Path,
+    snapshot: &std::path::Path,
+    bytes: &[u8],
+) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    if resolve_export_path(path, 0)? == resolve_export_path(snapshot, 0)? {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "Choose a file other than the application data file.",
+        ));
+    }
+    if let (Ok(target), Ok(data)) = (std::fs::metadata(path), std::fs::metadata(snapshot)) {
+        if target.dev() == data.dev() && target.ino() == data.ino() {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "The selected file is linked to the application data file.",
+            ));
+        }
+    }
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "Choose a regular file instead of a symbolic link.",
+        ));
+    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Missing destination directory."))?;
+    for _ in 0..100 {
+        let temp = parent.join(format!(
+            ".ppa-export-{}-{}.tmp",
+            std::process::id(),
+            SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temp)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let result = (|| {
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&temp, path)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&temp);
+        }
+        return result;
+    }
+    Err(Error::new(
+        ErrorKind::AlreadyExists,
+        "Cannot create a temporary export file.",
+    ))
+}
+
+unsafe extern "C" fn export_clicked(_: Widget, data: Ptr) {
+    let app = data.cast::<App>();
+    if (*app).visible_rows.is_empty() {
+        message(
+            (*app).window,
+            "Export CSV",
+            "Add an item before exporting.",
+            false,
+        );
+        return;
+    }
+    let chooser = gtk_file_chooser_native_new(
+        cs("Export register as CSV").as_ptr(),
+        (*app).window,
+        1,
+        cs("Save").as_ptr(),
+        cs("Cancel").as_ptr(),
+    );
+    if chooser.is_null() {
+        message(
+            (*app).window,
+            "Export failed",
+            "Cannot open the file chooser.",
+            false,
+        );
+        return;
+    }
+    gtk_file_chooser_set_local_only(chooser, 1);
+    gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
+    gtk_file_chooser_set_current_name(chooser, cs("purchase-register.csv").as_ptr());
+    let response = gtk_native_dialog_run(chooser);
+    let path = if response == -3 {
+        let raw = gtk_file_chooser_get_filename(chooser);
+        if raw.is_null() {
+            None
+        } else {
+            use std::os::unix::ffi::OsStrExt;
+            let path = PathBuf::from(std::ffi::OsStr::from_bytes(CStr::from_ptr(raw).to_bytes()));
+            g_free(raw.cast());
+            Some(path)
+        }
+    } else {
+        None
+    };
+    gtk_native_dialog_destroy(chooser);
+    g_object_unref(chooser);
+    if response != -3 {
+        return;
+    }
+    let Some(path) = path else {
+        message(
+            (*app).window,
+            "Export failed",
+            "No local file was selected.",
+            false,
+        );
+        return;
+    };
+    let mut csv = TITLES
+        .iter()
+        .copied()
+        .chain(["Product URL"])
+        .map(csv_field)
+        .collect::<Vec<_>>()
+        .join(",");
+    csv.push_str("\r\n");
+    let urls: std::collections::HashMap<_, _> = (*app)
+        .state
+        .purchases
+        .iter()
+        .map(|p| (p.id, p.product_url.as_deref().unwrap_or_default()))
+        .collect();
+    for (id, values) in &(*app).visible_rows {
+        let row = values
+            .iter()
+            .map(String::as_str)
+            .chain([urls.get(id).copied().unwrap_or_default()])
+            .map(csv_field)
+            .collect::<Vec<_>>()
+            .join(",");
+        csv.push_str(&row);
+        csv.push_str("\r\n");
+    }
+    if let Err(error) = write_export(&path, &(*app).path, csv.as_bytes()) {
+        message(
+            (*app).window,
+            "Export failed",
+            &format!("Cannot write {}: {error}", path.display()),
+            false,
+        );
     }
 }
 
@@ -1203,6 +1573,30 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
             .ok_or("Item not found")?;
         let necessity = category_details(ranking::NECESSITY_CATEGORIES, evidence.necessity);
         let want = category_details(ranking::WANT_CATEGORIES, evidence.want);
+        let owned = evidence
+            .owned_item
+            .as_deref()
+            .zip(evidence.owned_impact)
+            .map_or_else(
+                || "Not recorded".into(),
+                |(item, impact)| format!("{item}: {}", impact.label()),
+            );
+        let unit_comparison = comparison::savings_percent(
+            evidence.reference_unit_cents,
+            evidence.candidate_unit_cents,
+        )
+        .map_or_else(
+            || "Unrated".into(),
+            |p| {
+                let unit = evidence.comparison_unit.as_deref().unwrap_or("unit");
+                let reference = evidence.reference_unit_cents.map(money).unwrap_or_default();
+                let candidate = evidence.candidate_unit_cents.map(money).unwrap_or_default();
+                format!(
+                    "{} vs {} USD / {} ({p:.1}% savings)",
+                    candidate, reference, unit
+                )
+            },
+        );
         let needed = evidence
             .needed_in
             .map(|d| format!("{d} days from entry"))
@@ -1210,14 +1604,18 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
         Ok(format!(
             "{}\n\nNECESSITY (highest category = {})\n{}\n\nWANT (highest category = {})\n{}\n* Highest nonzero category; ties share the maximum.\n\nSCORE\nNecessity  {} × {} = {}\nUrgency     {} × {} = {}\nWant         {} × {} = {}\nTotal score  {}\n\nTIMING\nNeeded: {}\nAge: {} days\nLead: {} days\nTime until action: {}\n\nDelay consequence  {}/5\nAdequate alternative  {}\nRecommendation  {}
 {}
-Budget allocation  {}",
+Budget allocation  {}
+
+COMPARISON EVIDENCE (no score effect)
+Owned item: {}
+Unit price comparison: {}",
             r.purchase.name, b.necessity.rating, necessity, b.want.rating, want,
             b.necessity.rating, b.necessity.weight, b.necessity.value,
             b.urgency.rating, b.urgency.weight, b.urgency.value,
             b.want.rating, b.want.weight, b.want.value, r.score, needed,
             r.age_days, evidence.lead_days, action, evidence.delay_consequence,
             if evidence.adequate_alternative { "Yes" } else { "No" },
-            recommendation.label(), explanation, status
+            recommendation.label(), explanation, status, owned, unit_comparison
         ))
     })();
     match result {
@@ -1275,23 +1673,12 @@ pub fn run() -> Result<(), String> {
         let view = gtk_tree_view_new_with_model(store);
         gtk_tree_view_set_grid_lines(view, 3);
         gtk_tree_view_set_search_column(view, 1);
-        let titles = [
-            "ID",
-            "Item",
-            "Recommendation",
-            "Added",
-            "Cost",
-            "Needed",
-            "N",
-            "U",
-            "W",
-            "Score",
-            "Budget",
-        ];
-        for (i, title) in titles.iter().enumerate() {
+        for (i, title) in TITLES.iter().enumerate() {
             let col = gtk_tree_view_column_new();
             let cell = gtk_cell_renderer_text_new();
             gtk_tree_view_column_set_title(col, cs(title).as_ptr());
+            gtk_tree_view_column_set_clickable(col, 1);
+            g_object_set_data(col, cs("ppa-column").as_ptr(), (i + 1) as Ptr);
             gtk_tree_view_column_pack_start(col, cell, 1);
             if matches!(i, 0 | 6 | 7 | 8 | 9) {
                 gtk_tree_view_column_set_alignment(col, 1.0);
@@ -1321,7 +1708,20 @@ pub fn run() -> Result<(), String> {
             chrome,
             theme_provider,
             dirty: false,
+            sort: None,
+            visible_rows: Vec::new(),
         }));
+        for i in 0..STRING_COLS {
+            let column = gtk_tree_view_get_column(view, i as i32);
+            g_signal_connect_data(
+                column,
+                cs("clicked").as_ptr(),
+                sort_clicked as *const c_void,
+                app.cast(),
+                None,
+                0,
+            );
+        }
         for (index, group) in ACTION_GROUPS.iter().enumerate() {
             if index > 0 {
                 gtk_box_pack_start(toolbar, gtk_separator_new(1), 0, 0, 3);
