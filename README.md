@@ -81,3 +81,16 @@ The CLI accepts repeated `--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE y
 The toolchain is pinned and `Cargo.lock` is committed. Linux source builds need the GTK 3 runtime libraries. Use `cargo check --locked` for a compile check and `cargo test --locked` for the approved regression tests. Run the GTK appearance and keyboard check on Linux with `xvfb-run -a env PPA_GTK_INTEGRATION=1 cargo test --locked --test gtk_keyboard`. Follow `AGENTS.md` for testing and review approvals.
 
 After merging the release workflow, push a version tag such as `v0.1.0-alpha.1`. GitHub Actions builds the Linux AppImage and attaches it to the release. Hyphenated tags are prereleases. Re-running the workflow replaces matching assets.
+
+
+## CSV backups
+
+Use **Export CSV** to save the complete register and settings. Use **Restore CSV**
+to load a backup created by the app, review the confirmation, then choose **Save**
+to persist it locally. Restore validates the entire backup before changing the
+current register. The CSV includes metadata and raw inputs as well as purchase
+records, so keep its header and structure intact when editing it.
+
+Click a register header to make it the primary sort key. Earlier sort keys
+remain in use for ties. Click the primary header again to reverse its direction.
+The number beside an arrow shows the sort priority.

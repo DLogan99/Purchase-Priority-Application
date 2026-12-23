@@ -15,9 +15,7 @@ Examples guide entry without adding another score.
 
 Use Other for cases outside these categories. Each dimension uses its highest
 category rating, avoiding duplicate contributions. The default weights remain
-50/30/20. Owned-item effects and comparable unit prices are optional evidence
-shown in Score details. They do not change the score or budget allocation.
-
-Compare prices for the same unit. Savings are (reference − candidate) /
-reference × 100. A negative result indicates a higher candidate price.
-Missing prices or a zero reference leave the comparison unrated.
+50/30/20. Impact on owned items and the 1–5 price comparison rating are optional
+context shown in Score details. They do not change score or budget allocation.
+Price ratings range from much more expensive (1) to much less expensive (5),
+with similar price at 3. Older unit-price evidence is retained in backups.

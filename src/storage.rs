@@ -1,6 +1,9 @@
 //! Versioned local snapshots. Loading validates the entire snapshot before returning it.
 
 use crate::{comparison::OwnedImpact, preferences::Appearance};
+
+mod csv;
+pub use csv::{export as export_csv, import as import_csv};
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -9,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const HEADER: &str = "PPA\t7";
+const HEADER: &str = "PPA\t8";
+const V7_HEADER: &str = "PPA\t7";
 const V6_HEADER: &str = "PPA\t6";
 const V5_HEADER: &str = "PPA\t5";
 const V4_HEADER: &str = "PPA\t4";
@@ -49,6 +53,7 @@ pub struct SavedPurchase {
     pub reference_unit_cents: Option<u64>,
     pub candidate_unit_cents: Option<u64>,
     pub comparison_unit: Option<String>,
+    pub price_comparison: Option<u8>,
 }
 
 fn valid_date(date: &str) -> bool {
@@ -171,7 +176,16 @@ fn validate(state: &SavedState) -> Result<(), String> {
                 ));
             }
         }
-        if purchase.owned_impact.is_some() != purchase.owned_item.is_some() {
+        if purchase
+            .price_comparison
+            .is_some_and(|r| !(1..=5).contains(&r))
+        {
+            return Err(format!(
+                "Invalid price comparison rating for purchase {}",
+                purchase.id
+            ));
+        }
+        if purchase.owned_item.is_some() && purchase.owned_impact.is_none() {
             return Err(format!(
                 "Owned item and impact must be supplied together for purchase {}",
                 purchase.id
@@ -287,7 +301,7 @@ fn serialize(state: &SavedState) -> Result<String, String> {
     );
     for p in &state.purchases {
         text.push_str(&format!(
-            "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             p.id,
             encode_name(&p.name),
             show_categories(p.necessity),
@@ -310,7 +324,8 @@ fn serialize(state: &SavedState) -> Result<String, String> {
             },
             show_optional(p.reference_unit_cents),
             show_optional(p.candidate_unit_cents),
-            show_optional_text(p.comparison_unit.as_deref())
+            show_optional_text(p.comparison_unit.as_deref()),
+            show_optional(p.price_comparison)
         ));
         if text.len() as u64 > MAX_BYTES {
             return Err("snapshot exceeds the 16 MiB size limit".into());
@@ -322,7 +337,8 @@ fn serialize(state: &SavedState) -> Result<String, String> {
 fn deserialize(text: &str) -> Result<SavedState, String> {
     let mut lines = text.lines();
     let version = match lines.next() {
-        Some(HEADER) => 7,
+        Some(HEADER) => 8,
+        Some(V7_HEADER) => 7,
         Some(V6_HEADER) => 6,
         Some(V5_HEADER) => 5,
         Some(V4_HEADER) => 4,
@@ -405,7 +421,9 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
     for (index, line) in lines.enumerate() {
         let fields: Vec<_> = line.split('\t').collect();
         if fields.len()
-            != (if version >= 7 {
+            != (if version >= 8 {
+                18
+            } else if version >= 7 {
                 17
             } else if version >= 6 {
                 12
@@ -460,6 +478,11 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
             },
             candidate_unit_cents: if version >= 7 {
                 optional(fields[15])?
+            } else {
+                None
+            },
+            price_comparison: if version >= 8 {
+                optional(fields[17])?
             } else {
                 None
             },

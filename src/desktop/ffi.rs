@@ -78,11 +78,16 @@ extern "C" {
     pub fn gtk_separator_new(orientation: c_int) -> Widget;
     pub fn gtk_tree_view_set_search_column(view: Widget, column: c_int);
     pub fn gtk_tree_view_get_column(view: Widget, index: c_int) -> Widget;
+    pub fn gtk_tree_view_column_set_sizing(column: Widget, sizing: c_int);
+    pub fn gtk_tree_view_column_set_fixed_width(column: Widget, width: c_int);
+    pub fn gtk_tree_view_column_set_min_width(column: Widget, width: c_int);
+    pub fn gtk_tree_view_column_set_resizable(column: Widget, resizable: c_int);
     pub fn gtk_tree_view_column_set_clickable(column: Widget, clickable: c_int);
-    pub fn gtk_tree_view_column_set_sort_indicator(column: Widget, setting: c_int);
-    pub fn gtk_tree_view_column_set_sort_order(column: Widget, order: c_int);
     pub fn gtk_tree_view_column_set_alignment(column: Widget, alignment: f32);
     pub fn gtk_container_add(container: Widget, widget: Widget);
+    pub fn gtk_container_remove(container: Widget, widget: Widget);
+    pub fn gtk_widget_get_parent(widget: Widget) -> Widget;
+    pub fn gtk_orientable_set_orientation(orientable: Widget, orientation: c_int);
     pub fn gtk_container_set_border_width(container: Widget, width: c_uint);
     pub fn gtk_box_new(orientation: c_int, spacing: c_int) -> Widget;
     pub fn gtk_box_pack_start(
@@ -103,6 +108,8 @@ extern "C" {
     pub fn gtk_label_new(text: *const c_char) -> Widget;
     pub fn gtk_label_set_text(label: Widget, text: *const c_char);
     pub fn gtk_label_set_xalign(label: Widget, alignment: f32);
+    pub fn gtk_label_set_line_wrap(label: Widget, wrap: c_int);
+    pub fn gtk_label_set_max_width_chars(label: Widget, n_chars: c_int);
     pub fn gtk_entry_new() -> Widget;
     pub fn gtk_entry_set_text(entry: Widget, text: *const c_char);
     pub fn gtk_entry_get_text(entry: Widget) -> *const c_char;
@@ -194,6 +201,7 @@ extern "C" {
 extern "C" {
     pub fn g_type_from_name(name: *const c_char) -> GType;
     pub fn g_object_unref(object: Ptr);
+    pub fn g_object_ref(object: Ptr) -> Ptr;
     pub fn g_object_set_data(object: Ptr, key: *const c_char, data: Ptr);
     pub fn g_object_get_data(object: Ptr, key: *const c_char) -> Ptr;
     pub fn g_object_set(object: Ptr, first_property: *const c_char, ...);

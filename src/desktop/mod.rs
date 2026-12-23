@@ -1,9 +1,12 @@
 mod ffi;
+mod layout;
+mod rating_labels;
 mod theme;
 use ffi::*;
+use layout::Chrome;
 use purchase_priority::{
     budget::{self, BudgetCandidate, BudgetDecision},
-    comparison::{self, OwnedImpact},
+    comparison::OwnedImpact,
     preferences::{Appearance, ColorScheme, UiStyle},
     product_url,
     ranking::{self, Evidence, Purchase, Ratings, Weights},
@@ -19,6 +22,7 @@ use std::{
 const OK: i32 = 1;
 const CANCEL: i32 = 0;
 const STRING_COLS: usize = 11;
+const COLUMN_WIDTHS: [i32; STRING_COLS] = [90, 220, 180, 135, 120, 110, 90, 90, 90, 105, 155];
 const TITLES: [&str; STRING_COLS] = [
     "ID",
     "Item",
@@ -48,13 +52,14 @@ enum Action {
     Settings,
     Save,
     Export,
+    Import,
     Reload,
 }
 
 const ACTION_GROUPS: [&[Action]; 3] = [
     &[Action::Add, Action::Edit, Action::Remove],
     &[Action::Details, Action::OpenLink, Action::Settings],
-    &[Action::Save, Action::Export, Action::Reload],
+    &[Action::Save, Action::Export, Action::Import, Action::Reload],
 ];
 
 impl Action {
@@ -68,6 +73,7 @@ impl Action {
             Self::Settings => "Settings",
             Self::Save => "Save",
             Self::Export => "Export CSV",
+            Self::Import => "Restore CSV",
             Self::Reload => "Reload",
         }
     }
@@ -91,6 +97,7 @@ impl Action {
             Self::Settings => settings_clicked,
             Self::Save => save_clicked,
             Self::Export => export_clicked,
+            Self::Import => import_clicked,
             Self::Reload => reload_clicked,
         }
     }
@@ -355,100 +362,6 @@ fn data_path() -> Result<PathBuf, String> {
         .ok_or("HOME or XDG_DATA_HOME must be set")?;
     Ok(base.join("ppa/state.ppa"))
 }
-// Layout chrome is independent from the data view and the color palette.
-struct Chrome {
-    heading: Widget,
-    cards: Widget,
-    card_count: Widget,
-    card_budget: Widget,
-    card_date: Widget,
-    controls_label: Widget,
-    compact_title: Widget,
-    hints: Widget,
-    register_heading: Widget,
-}
-
-impl Chrome {
-    unsafe fn new(layout: Widget) -> (Self, Widget) {
-        let heading = styled_label("PURCHASE PRIORITY  /  CONTROL CONSOLE", "ppa-heading");
-        gtk_box_pack_start(layout, heading, 0, 0, 2);
-
-        let cards = gtk_box_new(0, 8);
-        gtk_box_pack_start(layout, cards, 0, 0, 2);
-        let card = |title: &str| {
-            let panel = gtk_box_new(1, 3);
-            style(panel, "ppa-card");
-            gtk_box_pack_start(cards, panel, 1, 1, 0);
-            gtk_box_pack_start(panel, styled_label(title, "ppa-hint"), 0, 0, 0);
-            let value = styled_label("—", "ppa-card-value");
-            gtk_box_pack_start(panel, value, 0, 0, 0);
-            value
-        };
-        let card_count = card("REGISTER ITEMS");
-        let card_budget = card("AVAILABLE BUDGET");
-        let card_date = card("REFERENCE DATE");
-
-        let toolbar = gtk_box_new(0, 6);
-        style(toolbar, "ppa-toolbar");
-        gtk_box_pack_start(layout, toolbar, 0, 0, 2);
-        let compact_title = styled_label("Purchase Priority", "ppa-compact-title");
-        gtk_box_pack_start(toolbar, compact_title, 0, 0, 4);
-        let controls_label = styled_label("CONTROLS", "ppa-hint");
-        gtk_box_pack_start(toolbar, controls_label, 0, 0, 4);
-
-        let hints = styled_label(
-            "Ctrl+N  Add     Ctrl+E  Edit     Ctrl+S  Save     Click headers to sort     Type to find an item",
-            "ppa-hint",
-        );
-        gtk_box_pack_start(layout, hints, 0, 0, 2);
-        let register_heading = styled_label("PRIORITY REGISTER", "ppa-section");
-        gtk_box_pack_start(layout, register_heading, 0, 0, 2);
-        (
-            Self {
-                heading,
-                cards,
-                card_count,
-                card_budget,
-                card_date,
-                controls_label,
-                compact_title,
-                hints,
-                register_heading,
-            },
-            toolbar,
-        )
-    }
-
-    unsafe fn apply(&self, layout: UiStyle) {
-        let reactor = layout == UiStyle::Reactor;
-        let modern = layout == UiStyle::Modern;
-        let minimal = layout == UiStyle::Minimal;
-        gtk_label_set_text(
-            self.heading,
-            cs(if reactor {
-                "PURCHASE PRIORITY  /  CONTROL CONSOLE"
-            } else {
-                "Purchase Priority"
-            })
-            .as_ptr(),
-        );
-        gtk_widget_set_visible(self.heading, (!minimal) as i32);
-        gtk_widget_set_visible(self.cards, modern as i32);
-        gtk_widget_set_visible(self.controls_label, reactor as i32);
-        gtk_widget_set_visible(self.compact_title, minimal as i32);
-        gtk_widget_set_visible(self.hints, (!minimal) as i32);
-        gtk_widget_set_visible(self.register_heading, (!minimal) as i32);
-    }
-
-    unsafe fn update(&self, count: usize, remaining: Option<u64>, date: &str) {
-        gtk_label_set_text(self.card_count, cs(&count.to_string()).as_ptr());
-        let budget = remaining
-            .map(|c| format!("${}", money(c)))
-            .unwrap_or_else(|| "Not set".into());
-        gtk_label_set_text(self.card_budget, cs(&budget).as_ptr());
-        gtk_label_set_text(self.card_date, cs(date).as_ptr());
-    }
-}
 
 struct App {
     state: SavedState,
@@ -461,7 +374,7 @@ struct App {
     chrome: Chrome,
     theme_provider: Ptr,
     dirty: bool,
-    sort: Option<(usize, bool)>,
+    sort: Vec<(usize, bool)>,
     visible_rows: Vec<(u32, [String; STRING_COLS])>,
 }
 fn initial() -> Result<SavedState, String> {
@@ -543,10 +456,10 @@ impl App {
                 .label()
         };
         let mut order: Vec<_> = (0..ranks.len()).collect();
-        if let Some((column, descending)) = self.sort {
+        if !self.sort.is_empty() {
             order.sort_by(|&a, &b| {
                 let (x, y) = (&ranks[a], &ranks[b]);
-                let cmp = match column {
+                let compare = |column| match column {
                     0 => x.purchase.id.cmp(&y.purchase.id),
                     1 => x
                         .purchase
@@ -586,8 +499,17 @@ impl App {
                     }
                     _ => std::cmp::Ordering::Equal,
                 };
-                let cmp = if descending { cmp.reverse() } else { cmp };
-                cmp.then_with(|| x.purchase.id.cmp(&y.purchase.id))
+                self.sort
+                    .iter()
+                    .find_map(|&(column, descending)| {
+                        let cmp = compare(column);
+                        (cmp != std::cmp::Ordering::Equal).then_some(if descending {
+                            cmp.reverse()
+                        } else {
+                            cmp
+                        })
+                    })
+                    .unwrap_or_else(|| x.purchase.id.cmp(&y.purchase.id))
             });
         }
         let selected = self.selected();
@@ -696,29 +618,19 @@ impl App {
     }
 }
 
-const NEED: [&str; 6] = [
-    "0 — No practical need",
-    "1 — Minor inconvenience",
-    "2 — Recurring inconvenience",
-    "3 — Important function disrupted",
-    "4 — Serious loss or essential function disrupted",
-    "5 — Critical health, safety or basic needs",
-];
+fn rating_choice(labels: &[&str; 6], selected: u8) -> Widget {
+    let formatted: [String; 6] = std::array::from_fn(|i| format!("{i} — {}", labels[i]));
+    let refs: [&str; 6] = std::array::from_fn(|i| formatted[i].as_str());
+    unsafe { choice(&refs, selected) }
+}
+
 const DELAY: [&str; 6] = [
-    "0 — None",
-    "1 — Minor",
-    "2 — Moderate",
-    "3 — Significant",
-    "4 — Serious",
-    "5 — Critical",
-];
-const WANT: [&str; 6] = [
-    "0 — No desire",
-    "1 — Slight interest",
-    "2 — Mild interest",
-    "3 — Moderate interest",
-    "4 — Strong interest",
-    "5 — Very strong interest",
+    "0 — No consequence",
+    "1 — Minor delay impact",
+    "2 — Manageable delay impact",
+    "3 — Significant delay impact",
+    "4 — Serious delay impact",
+    "5 — Critical delay impact",
 ];
 
 unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
@@ -748,6 +660,7 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         reference_unit_cents: None,
         candidate_unit_cents: None,
         comparison_unit: None,
+        price_comparison: None,
     });
     let (d, area) = dialog(
         (*app).window,
@@ -769,8 +682,10 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
     let price = entry(&p.price_cents.map(money).unwrap_or_default());
     let url = entry(p.product_url.as_deref().unwrap_or_default());
     gtk_entry_set_max_length(url, 2048);
-    let needs: [Widget; 6] = std::array::from_fn(|i| choice(&NEED, p.necessity[i]));
-    let wants: [Widget; 6] = std::array::from_fn(|i| choice(&WANT, p.want[i]));
+    let needs: [Widget; 6] =
+        std::array::from_fn(|i| rating_choice(&rating_labels::NEED[i], p.necessity[i]));
+    let wants: [Widget; 6] =
+        std::array::from_fn(|i| rating_choice(&rating_labels::WANT[i], p.want[i]));
     // Preserve the original deadline when editing a record whose age has advanced.
     let age = p
         .added
@@ -817,8 +732,6 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         24,
         "OPTIONAL COMPARISON EVIDENCE — does not change score",
     );
-    let owned_item = entry(p.owned_item.as_deref().unwrap_or_default());
-    gtk_entry_set_max_length(owned_item, 120);
     let impact = gtk_combo_box_text_new();
     for label in ["Not recorded", "Helps", "Neutral", "Hinders"] {
         gtk_combo_box_text_append_text(impact, cs(label).as_ptr());
@@ -828,15 +741,14 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         .and_then(|v| OwnedImpact::ALL.iter().position(|&i| i == v))
         .map_or(0, |i| i + 1);
     gtk_combo_box_set_active(impact, impact_index as i32);
-    let unit = entry(p.comparison_unit.as_deref().unwrap_or_default());
-    gtk_entry_set_max_length(unit, 120);
-    let reference = entry(&p.reference_unit_cents.map(money).unwrap_or_default());
-    let candidate = entry(&p.candidate_unit_cents.map(money).unwrap_or_default());
-    field(g, 25, "Owned item (optional)", owned_item);
-    field(g, 26, "Effect on owned item", impact);
-    field(g, 27, "Same unit (e.g. per liter)", unit);
-    field(g, 28, "Reference USD / unit", reference);
-    field(g, 29, "Candidate USD / unit", candidate);
+    let price_rating = gtk_combo_box_text_new();
+    gtk_combo_box_text_append_text(price_rating, cs("Not rated").as_ptr());
+    for label in rating_labels::PRICE {
+        gtk_combo_box_text_append_text(price_rating, cs(label).as_ptr());
+    }
+    gtk_combo_box_set_active(price_rating, p.price_comparison.unwrap_or(0) as i32);
+    field(g, 25, "Impact on owned items", impact);
+    field(g, 26, "Price vs similar products", price_rating);
     gtk_widget_show_all(d);
     gtk_widget_grab_focus(name);
     loop {
@@ -849,35 +761,16 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                 return Err("Enter an item name of 1–120 characters.".into());
             }
             let price_cents = optional_money(&text(price))?;
-            let optional_text = |widget: Widget| -> Result<Option<String>, String> {
-                let value = text(widget).trim().to_owned();
-                if value.chars().count() > 120 || value.chars().any(char::is_control) {
-                    return Err(
-                        "Comparison descriptions must be at most 120 characters without controls."
-                            .into(),
-                    );
-                }
-                Ok((!value.is_empty()).then_some(value))
-            };
-            let owned_item = optional_text(owned_item)?;
             let owned_impact = match gtk_combo_box_get_active(impact) {
                 0 => None,
                 n @ 1..=3 => Some(OwnedImpact::ALL[(n - 1) as usize]),
                 _ => return Err("Choose an owned-item effect.".into()),
             };
-            if owned_item.is_some() != owned_impact.is_some() {
-                return Err(
-                    "Provide both an owned item and its effect, or leave both blank.".into(),
-                );
-            }
-            let comparison_unit = optional_text(unit)?;
-            let reference_unit_cents = optional_money(&text(reference))?;
-            let candidate_unit_cents = optional_money(&text(candidate))?;
-            if (reference_unit_cents.is_some() || candidate_unit_cents.is_some())
-                && comparison_unit.is_none()
-            {
-                return Err("Enter the common unit for the price comparison.".into());
-            }
+            let price_comparison = match gtk_combo_box_get_active(price_rating) {
+                0 => None,
+                n @ 1..=5 => Some(n as u8),
+                _ => return Err("Choose a price comparison rating.".into()),
+            };
             let url_text = text(url);
             let product_url = if url_text.is_empty() {
                 None
@@ -958,11 +851,16 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                 lead_days,
                 price_cents,
                 product_url,
-                owned_item,
+                owned_item: if owned_impact.is_some() {
+                    p.owned_item.clone()
+                } else {
+                    None
+                },
                 owned_impact,
-                reference_unit_cents,
-                candidate_unit_cents,
-                comparison_unit,
+                reference_unit_cents: p.reference_unit_cents,
+                candidate_unit_cents: p.candidate_unit_cents,
+                comparison_unit: p.comparison_unit.clone(),
+                price_comparison,
             })
         })();
         match result {
@@ -1157,25 +1055,32 @@ unsafe extern "C" fn sort_clicked(column: Widget, data: Ptr) {
     if index >= STRING_COLS {
         return;
     }
-    let descending = (*app).sort.is_some_and(|(i, desc)| i == index && !desc);
-    (*app).sort = Some((index, descending));
-    for i in 0..STRING_COLS {
+    let previous = (*app).sort.iter().position(|&(i, _)| i == index);
+    let descending = match previous {
+        Some(0) => !(*app).sort[0].1,
+        Some(pos) => (*app).sort[pos].1,
+        None => false,
+    };
+    if let Some(pos) = previous {
+        (*app).sort.remove(pos);
+    }
+    (*app).sort.insert(0, (index, descending));
+    // Fixed widths reserve room for the direction and priority of each sort key.
+    for (i, title) in TITLES.iter().enumerate() {
         let col = gtk_tree_view_get_column((*app).view, i as i32);
-        gtk_tree_view_column_set_sort_indicator(col, (i == index) as i32);
-        if i == index {
-            gtk_tree_view_column_set_sort_order(col, if descending { 1 } else { 0 });
-        }
+        let title = (*app).sort.iter().position(|&(c, _)| c == i).map_or_else(
+            || (*title).to_string(),
+            |pos| {
+                format!(
+                    "{title} {}{}",
+                    if (*app).sort[pos].1 { "↓" } else { "↑" },
+                    pos + 1
+                )
+            },
+        );
+        gtk_tree_view_column_set_title(col, cs(&title).as_ptr());
     }
     (*app).refresh();
-}
-
-// Quote every field and neutralize spreadsheet formula prefixes in user-controlled text.
-fn csv_field(value: &str) -> String {
-    let first = value.trim_start_matches(char::is_whitespace).chars().next();
-    let dangerous = value.starts_with(['\t', '\r', '\n'])
-        || first.is_some_and(|c| matches!(c, '=' | '+' | '-' | '@') || c.is_control());
-    let prefix = if dangerous { "'" } else { "" };
-    format!("\"{prefix}{}\"", value.replace('"', "\"\""))
 }
 
 // Resolve existing symlinks even when the final file does not exist yet.
@@ -1287,15 +1192,6 @@ fn write_export(
 
 unsafe extern "C" fn export_clicked(_: Widget, data: Ptr) {
     let app = data.cast::<App>();
-    if (*app).visible_rows.is_empty() {
-        message(
-            (*app).window,
-            "Export CSV",
-            "Add an item before exporting.",
-            false,
-        );
-        return;
-    }
     let chooser = gtk_file_chooser_native_new(
         cs("Export register as CSV").as_ptr(),
         (*app).window,
@@ -1343,31 +1239,13 @@ unsafe extern "C" fn export_clicked(_: Widget, data: Ptr) {
         );
         return;
     };
-    let mut csv = TITLES
-        .iter()
-        .copied()
-        .chain(["Product URL"])
-        .map(csv_field)
-        .collect::<Vec<_>>()
-        .join(",");
-    csv.push_str("\r\n");
-    let urls: std::collections::HashMap<_, _> = (*app)
-        .state
-        .purchases
-        .iter()
-        .map(|p| (p.id, p.product_url.as_deref().unwrap_or_default()))
-        .collect();
-    for (id, values) in &(*app).visible_rows {
-        let row = values
-            .iter()
-            .map(String::as_str)
-            .chain([urls.get(id).copied().unwrap_or_default()])
-            .map(csv_field)
-            .collect::<Vec<_>>()
-            .join(",");
-        csv.push_str(&row);
-        csv.push_str("\r\n");
-    }
+    let csv = match storage::export_csv(&(*app).state) {
+        Ok(csv) => csv,
+        Err(error) => {
+            message((*app).window, "Export failed", &error, false);
+            return;
+        }
+    };
     if let Err(error) = write_export(&path, &(*app).path, csv.as_bytes()) {
         message(
             (*app).window,
@@ -1376,6 +1254,76 @@ unsafe extern "C" fn export_clicked(_: Widget, data: Ptr) {
             false,
         );
     }
+}
+
+unsafe extern "C" fn import_clicked(_: Widget, data: Ptr) {
+    use std::io::Read;
+    let app = data.cast::<App>();
+    let chooser = gtk_file_chooser_native_new(
+        cs("Restore CSV backup").as_ptr(),
+        (*app).window,
+        0,
+        cs("Open").as_ptr(),
+        cs("Cancel").as_ptr(),
+    );
+    if chooser.is_null() {
+        message(
+            (*app).window,
+            "Restore failed",
+            "Cannot open the file chooser.",
+            false,
+        );
+        return;
+    }
+    gtk_file_chooser_set_local_only(chooser, 1);
+    let response = gtk_native_dialog_run(chooser);
+    let path = if response == -3 {
+        let raw = gtk_file_chooser_get_filename(chooser);
+        if raw.is_null() {
+            None
+        } else {
+            use std::os::unix::ffi::OsStrExt;
+            let path = PathBuf::from(std::ffi::OsStr::from_bytes(CStr::from_ptr(raw).to_bytes()));
+            g_free(raw.cast());
+            Some(path)
+        }
+    } else {
+        None
+    };
+    gtk_native_dialog_destroy(chooser);
+    g_object_unref(chooser);
+    let Some(path) = path else {
+        return;
+    };
+    let result = (|| -> Result<SavedState, String> {
+        let file = std::fs::File::open(&path)
+            .map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+        let mut csv = String::new();
+        file.take(48 * 1024 * 1024 + 1)
+            .read_to_string(&mut csv)
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+        storage::import_csv(&csv)
+    })();
+    let mut state = match result {
+        Ok(state) => state,
+        Err(error) => {
+            message((*app).window, "Restore failed", &error, false);
+            return;
+        }
+    };
+    if !message((*app).window, "Restore CSV",
+        "Replace the current register and settings with this backup? Save to make the restored data permanent.", true) {
+        return;
+    }
+    if let Err(error) = (*app).apply_appearance(state.appearance) {
+        message((*app).window, "Restore failed", &error, false);
+        return;
+    }
+    // The destination revision belongs to the local register, not the backup.
+    state.revision = (*app).state.revision;
+    (*app).state = state;
+    (*app).dirty = true;
+    (*app).refresh();
 }
 
 unsafe extern "C" fn add_clicked(_: Widget, data: Ptr) {
@@ -1574,29 +1522,13 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
         let necessity = category_details(ranking::NECESSITY_CATEGORIES, evidence.necessity);
         let want = category_details(ranking::WANT_CATEGORIES, evidence.want);
         let owned = evidence
-            .owned_item
-            .as_deref()
-            .zip(evidence.owned_impact)
-            .map_or_else(
-                || "Not recorded".into(),
-                |(item, impact)| format!("{item}: {}", impact.label()),
-            );
-        let unit_comparison = comparison::savings_percent(
-            evidence.reference_unit_cents,
-            evidence.candidate_unit_cents,
-        )
-        .map_or_else(
-            || "Unrated".into(),
-            |p| {
-                let unit = evidence.comparison_unit.as_deref().unwrap_or("unit");
-                let reference = evidence.reference_unit_cents.map(money).unwrap_or_default();
-                let candidate = evidence.candidate_unit_cents.map(money).unwrap_or_default();
-                format!(
-                    "{} vs {} USD / {} ({p:.1}% savings)",
-                    candidate, reference, unit
-                )
-            },
-        );
+            .owned_impact
+            .map_or("Not recorded", OwnedImpact::label);
+        let unit_comparison = evidence
+            .price_comparison
+            .and_then(|r| rating_labels::PRICE.get((r - 1) as usize))
+            .copied()
+            .unwrap_or("Not rated");
         let needed = evidence
             .needed_in
             .map(|d| format!("{d} days from entry"))
@@ -1607,8 +1539,8 @@ unsafe extern "C" fn details_clicked(_: Widget, data: Ptr) {
 Budget allocation  {}
 
 COMPARISON EVIDENCE (no score effect)
-Owned item: {}
-Unit price comparison: {}",
+Impact on owned items: {}
+Price vs similar products: {}",
             r.purchase.name, b.necessity.rating, necessity, b.want.rating, want,
             b.necessity.rating, b.necessity.weight, b.necessity.value,
             b.urgency.rating, b.urgency.weight, b.urgency.value,
@@ -1652,7 +1584,7 @@ pub fn run() -> Result<(), String> {
         let layout = gtk_box_new(1, 6);
         gtk_container_set_border_width(layout, 10);
         gtk_container_add(window, layout);
-        let (chrome, toolbar) = Chrome::new(layout);
+        let toolbar = gtk_box_new(0, 6);
         let accelerators = gtk_accel_group_new();
         gtk_window_add_accel_group(window, accelerators);
         let empty_hint = styled_label(
@@ -1660,10 +1592,10 @@ pub fn run() -> Result<(), String> {
             "ppa-section",
         );
         gtk_widget_set_no_show_all(empty_hint, 1);
-        gtk_box_pack_start(layout, empty_hint, 0, 0, 2);
+
         let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
         gtk_scrolled_window_set_policy(scroll, 1, 1);
-        gtk_box_pack_start(layout, scroll, 1, 1, 0);
+
         let string_type = g_type_from_name(cs("gchararray").as_ptr());
         if string_type == 0 {
             return Err("GTK string type unavailable".into());
@@ -1678,6 +1610,10 @@ pub fn run() -> Result<(), String> {
             let cell = gtk_cell_renderer_text_new();
             gtk_tree_view_column_set_title(col, cs(title).as_ptr());
             gtk_tree_view_column_set_clickable(col, 1);
+            gtk_tree_view_column_set_sizing(col, 2); // GTK_TREE_VIEW_COLUMN_FIXED
+            gtk_tree_view_column_set_min_width(col, COLUMN_WIDTHS[i]);
+            gtk_tree_view_column_set_fixed_width(col, COLUMN_WIDTHS[i]);
+            gtk_tree_view_column_set_resizable(col, 1);
             g_object_set_data(col, cs("ppa-column").as_ptr(), (i + 1) as Ptr);
             gtk_tree_view_column_pack_start(col, cell, 1);
             if matches!(i, 0 | 6 | 7 | 8 | 9) {
@@ -1696,7 +1632,14 @@ pub fn run() -> Result<(), String> {
         // The tree view owns a reference to the model.
         g_object_unref(store);
         let summary = styled_label("", "ppa-hint");
-        gtk_box_pack_end(layout, summary, 0, 0, 3);
+        let chrome = Chrome::new(
+            layout,
+            toolbar,
+            scroll,
+            empty_hint,
+            summary,
+            state.appearance.style,
+        );
         let app = Box::into_raw(Box::new(App {
             state,
             path,
@@ -1708,7 +1651,7 @@ pub fn run() -> Result<(), String> {
             chrome,
             theme_provider,
             dirty: false,
-            sort: None,
+            sort: Vec::new(),
             visible_rows: Vec::new(),
         }));
         for i in 0..STRING_COLS {
@@ -1780,7 +1723,18 @@ pub(crate) fn verify_gtk_ui() {
         let window = gtk_window_new(0);
         let container = gtk_box_new(1, 2);
         gtk_container_add(window, container);
-        let (chrome, toolbar) = Chrome::new(container);
+        let toolbar = gtk_box_new(0, 6);
+        let chrome_register = gtk_box_new(1, 0);
+        let chrome_empty = label("");
+        let chrome_summary = label("");
+        let mut chrome = Chrome::new(
+            container,
+            toolbar,
+            chrome_register,
+            chrome_empty,
+            chrome_summary,
+            original.style,
+        );
         let group = gtk_accel_group_new();
         gtk_window_add_accel_group(window, group);
         let counts = [
@@ -1812,26 +1766,17 @@ pub(crate) fn verify_gtk_ui() {
                 provider = next;
                 chrome.apply(style);
                 chrome.update(3, Some(1234), "2026-12-19");
-                assert_eq!(
-                    gtk_widget_get_visible(chrome.cards) != 0,
-                    style == UiStyle::Modern
-                );
-                assert_eq!(
-                    gtk_widget_get_visible(chrome.heading) != 0,
-                    style != UiStyle::Minimal
-                );
-                assert_eq!(
-                    gtk_widget_get_visible(chrome.compact_title) != 0,
-                    style == UiStyle::Minimal
-                );
+                assert_eq!(chrome.metrics.is_some(), style == UiStyle::Modern);
+                assert_eq!(chrome.style, style);
+                assert_ne!(gtk_widget_get_visible(chrome.shell), 0);
             }
         }
         let restored = install_theme(original).unwrap();
         remove_theme(provider);
         provider = restored;
         chrome.apply(original.style);
-        assert_ne!(gtk_widget_get_visible(chrome.heading), 0);
-        assert_eq!(gtk_widget_get_visible(chrome.cards), 0);
+        assert_eq!(chrome.style, original.style);
+        assert!(chrome.metrics.is_none());
         for (index, action) in actions.into_iter().enumerate() {
             let (key, _) = action.shortcut().unwrap();
             assert_ne!(gtk_accel_groups_activate(window, key, CONTROL_MASK), 0);
