@@ -1,6 +1,9 @@
 //! Versioned local snapshots. Loading validates the entire snapshot before returning it.
 
-use crate::preferences::Appearance;
+use crate::{comparison::OwnedImpact, preferences::Appearance};
+
+mod csv;
+pub use csv::{export as export_csv, import as import_csv};
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -9,7 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const HEADER: &str = "PPA\t6";
+const HEADER: &str = "PPA\t8";
+const V7_HEADER: &str = "PPA\t7";
+const V6_HEADER: &str = "PPA\t6";
 const V5_HEADER: &str = "PPA\t5";
 const V4_HEADER: &str = "PPA\t4";
 const V3_HEADER: &str = "PPA\t3";
@@ -43,6 +48,12 @@ pub struct SavedPurchase {
     pub lead_days: u32,
     pub price_cents: Option<u64>,
     pub product_url: Option<String>,
+    pub owned_item: Option<String>,
+    pub owned_impact: Option<OwnedImpact>,
+    pub reference_unit_cents: Option<u64>,
+    pub candidate_unit_cents: Option<u64>,
+    pub comparison_unit: Option<String>,
+    pub price_comparison: Option<u8>,
 }
 
 fn valid_date(date: &str) -> bool {
@@ -151,6 +162,43 @@ fn validate(state: &SavedState) -> Result<(), String> {
             crate::product_url::validate(url)
                 .map_err(|e| format!("Purchase {}: {e}", purchase.id))?;
         }
+        for value in [&purchase.owned_item, &purchase.comparison_unit]
+            .into_iter()
+            .flatten()
+        {
+            if value.trim().is_empty()
+                || value.chars().count() > 120
+                || value.chars().any(char::is_control)
+            {
+                return Err(format!(
+                    "Invalid comparison description for purchase {}",
+                    purchase.id
+                ));
+            }
+        }
+        if purchase
+            .price_comparison
+            .is_some_and(|r| !(1..=5).contains(&r))
+        {
+            return Err(format!(
+                "Invalid price comparison rating for purchase {}",
+                purchase.id
+            ));
+        }
+        if purchase.owned_item.is_some() && purchase.owned_impact.is_none() {
+            return Err(format!(
+                "Owned item and impact must be supplied together for purchase {}",
+                purchase.id
+            ));
+        }
+        if (purchase.reference_unit_cents.is_some() || purchase.candidate_unit_cents.is_some())
+            && purchase.comparison_unit.is_none()
+        {
+            return Err(format!(
+                "Comparison unit is required for purchase {}",
+                purchase.id
+            ));
+        }
         if !valid_date(&purchase.added) {
             return Err(format!("invalid added date for purchase {}", purchase.id));
         }
@@ -169,6 +217,14 @@ fn encode_name(name: &str) -> String {
         }
     }
     result
+}
+
+fn show_optional_text(value: Option<&str>) -> String {
+    match value {
+        None => "-".into(),
+        Some("-") => "%2D".into(),
+        Some(value) => encode_name(value),
+    }
 }
 
 fn decode_name(name: &str) -> Result<String, String> {
@@ -245,7 +301,7 @@ fn serialize(state: &SavedState) -> Result<String, String> {
     );
     for p in &state.purchases {
         text.push_str(&format!(
-            "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "purchase\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             p.id,
             encode_name(&p.name),
             show_categories(p.necessity),
@@ -258,7 +314,18 @@ fn serialize(state: &SavedState) -> Result<String, String> {
             show_optional(p.price_cents),
             p.product_url
                 .as_deref()
-                .map_or_else(|| "-".into(), encode_name)
+                .map_or_else(|| "-".into(), encode_name),
+            show_optional_text(p.owned_item.as_deref()),
+            match p.owned_impact {
+                None => "-",
+                Some(OwnedImpact::Helps) => "helps",
+                Some(OwnedImpact::Neutral) => "neutral",
+                Some(OwnedImpact::Hinders) => "hinders",
+            },
+            show_optional(p.reference_unit_cents),
+            show_optional(p.candidate_unit_cents),
+            show_optional_text(p.comparison_unit.as_deref()),
+            show_optional(p.price_comparison)
         ));
         if text.len() as u64 > MAX_BYTES {
             return Err("snapshot exceeds the 16 MiB size limit".into());
@@ -270,7 +337,9 @@ fn serialize(state: &SavedState) -> Result<String, String> {
 fn deserialize(text: &str) -> Result<SavedState, String> {
     let mut lines = text.lines();
     let version = match lines.next() {
-        Some(HEADER) => 6,
+        Some(HEADER) => 8,
+        Some(V7_HEADER) => 7,
+        Some(V6_HEADER) => 6,
         Some(V5_HEADER) => 5,
         Some(V4_HEADER) => 4,
         Some(V3_HEADER) => 3,
@@ -351,7 +420,18 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
     let mut purchases = Vec::new();
     for (index, line) in lines.enumerate() {
         let fields: Vec<_> = line.split('\t').collect();
-        if fields.len() != (if version >= 6 { 12 } else { 11 }) || fields[0] != "purchase" {
+        if fields.len()
+            != (if version >= 8 {
+                18
+            } else if version >= 7 {
+                17
+            } else if version >= 6 {
+                12
+            } else {
+                11
+            })
+            || fields[0] != "purchase"
+        {
             return Err(format!("invalid purchase row {}", index + 1));
         }
         let adequate_alternative = match fields[6] {
@@ -372,6 +452,42 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
             price_cents: optional(fields[10])?,
             product_url: if version >= 6 && fields[11] != "-" {
                 Some(decode_name(fields[11])?)
+            } else {
+                None
+            },
+            owned_item: if version >= 7 && fields[12] != "-" {
+                Some(decode_name(fields[12])?)
+            } else {
+                None
+            },
+            owned_impact: if version < 7 {
+                None
+            } else {
+                match fields[13] {
+                    "-" => None,
+                    "helps" => Some(OwnedImpact::Helps),
+                    "neutral" => Some(OwnedImpact::Neutral),
+                    "hinders" => Some(OwnedImpact::Hinders),
+                    _ => return Err("invalid owned item impact".into()),
+                }
+            },
+            reference_unit_cents: if version >= 7 {
+                optional(fields[14])?
+            } else {
+                None
+            },
+            candidate_unit_cents: if version >= 7 {
+                optional(fields[15])?
+            } else {
+                None
+            },
+            price_comparison: if version >= 8 {
+                optional(fields[17])?
+            } else {
+                None
+            },
+            comparison_unit: if version >= 7 && fields[16] != "-" {
+                Some(decode_name(fields[16])?)
             } else {
                 None
             },
