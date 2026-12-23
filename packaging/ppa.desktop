@@ -4,5 +4,6 @@ Name=Purchase Priority Application
 Comment=Offline purchase prioritization
 Exec=ppa-desktop
 Icon=ppa
+StartupWMClass=ppa-desktop
 Terminal=false
 Categories=Office;

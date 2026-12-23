@@ -34,6 +34,7 @@ extern "C" {
     pub fn gtk_main_quit();
     pub fn gtk_window_new(kind: c_int) -> Widget;
     pub fn gtk_window_set_title(window: Widget, title: *const c_char);
+    pub fn gtk_window_set_icon(window: Widget, pixbuf: Ptr);
     pub fn gtk_window_set_default_size(window: Widget, width: c_int, height: c_int);
     pub fn gtk_window_set_transient_for(window: Widget, parent: Widget);
     pub fn gtk_window_set_resizable(window: Widget, resizable: c_int);
@@ -192,6 +193,23 @@ extern "C" {
     pub fn gdk_monitor_get_workarea(monitor: Ptr, area: *mut GdkRectangle);
 }
 
+#[link(
+    name = "libgdk_pixbuf-2.0.so.0",
+    kind = "dylib",
+    modifiers = "+verbatim"
+)]
+extern "C" {
+    pub fn gdk_pixbuf_loader_new() -> Ptr;
+    pub fn gdk_pixbuf_loader_write(
+        loader: Ptr,
+        buf: *const u8,
+        count: usize,
+        error: *mut Ptr,
+    ) -> c_int;
+    pub fn gdk_pixbuf_loader_close(loader: Ptr, error: *mut Ptr) -> c_int;
+    pub fn gdk_pixbuf_loader_get_pixbuf(loader: Ptr) -> Ptr;
+}
+
 #[link(name = "libatk-1.0.so.0", kind = "dylib", modifiers = "+verbatim")]
 extern "C" {
     pub fn atk_object_set_name(object: Ptr, name: *const c_char);
@@ -217,6 +235,7 @@ extern "C" {
 
 #[link(name = "libglib-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
 extern "C" {
+    pub fn g_set_prgname(name: *const c_char);
     pub fn g_error_free(error: Ptr);
     pub fn g_free(ptr: Ptr);
     pub fn g_date_time_new_now_local() -> Ptr;

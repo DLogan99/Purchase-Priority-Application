@@ -1,4 +1,5 @@
 mod ffi;
+mod icon;
 mod layout;
 mod rating_labels;
 mod theme;
@@ -579,7 +580,11 @@ impl App {
             ranks.len(),
             self.state.as_of,
             budget,
-            if self.dirty { "   |   Unsaved" } else { "" }
+            if self.dirty {
+                "   |   Unsaved"
+            } else {
+                "   |   Auto save on"
+            }
         );
         gtk_label_set_text(self.summary, cs(&summary).as_ptr());
         gtk_widget_set_visible(self.empty_hint, ranks.is_empty() as i32);
@@ -634,6 +639,7 @@ const DELAY: [&str; 6] = [
 ];
 
 unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
+    let mut applied = false;
     let previous =
         editing.and_then(|id| (*app).state.purchases.iter().find(|p| p.id == id).cloned());
     let now = match local_today() {
@@ -873,6 +879,7 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                     (*app).state.purchases.push(purchase);
                 }
                 (*app).dirty = true;
+                applied = true;
                 (*app).refresh();
                 break;
             }
@@ -882,9 +889,13 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         }
     }
     gtk_widget_destroy(d);
+    if applied {
+        save(app);
+    }
 }
 
 unsafe fn settings(app: *mut App) {
+    let mut applied = false;
     let state = (*app).state.clone();
     let (d, area) = dialog((*app).window, "Settings", "Apply");
     gtk_window_set_default_size(d, 580, 340);
@@ -957,10 +968,7 @@ unsafe fn settings(app: *mut App) {
 
     gtk_box_pack_start(
         area,
-        styled_label(
-            "Apply updates this session. Save the register to keep your settings.",
-            "ppa-hint",
-        ),
+        styled_label("Applied settings are saved automatically.", "ppa-hint"),
         0,
         0,
         5,
@@ -1015,6 +1023,7 @@ unsafe fn settings(app: *mut App) {
                 state.as_of = date;
                 state.appearance = appearance;
                 (*app).dirty |= changed;
+                applied = changed;
                 (*app).refresh();
                 break;
             }
@@ -1024,6 +1033,9 @@ unsafe fn settings(app: *mut App) {
         }
     }
     gtk_widget_destroy(d);
+    if applied {
+        save(app);
+    }
 }
 
 unsafe fn save(app: *mut App) -> bool {
@@ -1312,7 +1324,7 @@ unsafe extern "C" fn import_clicked(_: Widget, data: Ptr) {
         }
     };
     if !message((*app).window, "Restore CSV",
-        "Replace the current register and settings with this backup? Save to make the restored data permanent.", true) {
+        "Replace the current register and settings with this backup? The restored data will be saved automatically.", true) {
         return;
     }
     if let Err(error) = (*app).apply_appearance(state.appearance) {
@@ -1324,6 +1336,7 @@ unsafe extern "C" fn import_clicked(_: Widget, data: Ptr) {
     (*app).state = state;
     (*app).dirty = true;
     (*app).refresh();
+    save(app);
 }
 
 unsafe extern "C" fn add_clicked(_: Widget, data: Ptr) {
@@ -1350,6 +1363,7 @@ unsafe extern "C" fn remove_clicked(_: Widget, data: Ptr) {
             (*app).state.purchases.retain(|p| p.id != id);
             (*app).dirty = true;
             (*app).refresh();
+            save(app);
         }
     } else {
         message(
@@ -1562,6 +1576,7 @@ Price vs similar products: {}",
 
 pub fn run() -> Result<(), String> {
     unsafe {
+        g_set_prgname(b"ppa-desktop\0".as_ptr().cast());
         if gtk_init_check(null_mut(), null_mut()) == 0 {
             return Err(
                 "Cannot open a graphical display. Run from a Linux desktop session.".into(),
@@ -1578,6 +1593,7 @@ pub fn run() -> Result<(), String> {
         };
         let theme_provider = install_theme(state.appearance)?;
         let window = gtk_window_new(0);
+        icon::set_window_icon(window);
         gtk_window_set_title(window, cs("Purchase Priority Register").as_ptr());
         gtk_window_set_default_size(window, 1060, 540);
         gtk_window_set_position(window, 1);

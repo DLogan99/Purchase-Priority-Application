@@ -20,8 +20,8 @@ The application opens a native window. It works offline after download and needs
 ## Use the application
 
 1. Choose **Add** or press **Ctrl+N** to enter a purchase. Select a row and use **Edit** or **Ctrl+E** to change it. Use **Remove** to delete it.
-2. Choose **Settings** to set the layout and color scheme, optional USD budget, weights and reference date. Rankings update automatically. Apply changes, then save the register to retain settings.
-3. Choose **Save** or press **Ctrl+S** to keep the register, settings and budget. The application restores the saved state when it starts. The app prompts to save unsaved changes on exit.
+2. Choose **Settings** to set the layout and color scheme, optional USD budget, weights and reference date. Applied changes are saved automatically.
+3. Adding, editing, removing and restoring items also saves automatically. The application restores the saved state when it starts. If a save fails, the register remains marked unsaved. Choose **Save** or press **Ctrl+S** to retry.
 
 The default data file is `$XDG_DATA_HOME/ppa/state.ppa` when `XDG_DATA_HOME` is an absolute path, otherwise `$HOME/.local/share/ppa/state.ppa`. Set `PPA_DATA_FILE` to override it.
 
@@ -86,8 +86,8 @@ After merging the release workflow, push a version tag such as `v0.1.0-alpha.1`.
 ## CSV backups
 
 Use **Export CSV** to save the complete register and settings. Use **Restore CSV**
-to load a backup created by the app, review the confirmation, then choose **Save**
-to persist it locally. Restore validates the entire backup before changing the
+to load a backup created by the app and confirm replacement. The restored data
+is saved automatically. Restore validates the entire backup before changing the
 current register. The CSV includes metadata and raw inputs as well as purchase
 records, so keep its header and structure intact when editing it.
 
