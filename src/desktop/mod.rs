@@ -1,5 +1,6 @@
 mod ffi;
 mod icon;
+mod integration;
 mod layout;
 mod rating_labels;
 mod theme;
@@ -929,6 +930,27 @@ unsafe fn settings(app: *mut App) {
         2,
         1,
     );
+    let desktop_button = gtk_button_new_with_label(cs("Install desktop icon").as_ptr());
+    gtk_grid_attach(appearance_page, desktop_button, 0, 3, 2, 1);
+    gtk_grid_attach(
+        appearance_page,
+        styled_label(
+            "Adds this application to your user menu so Linux taskbars can find its icon.",
+            "ppa-hint",
+        ),
+        0,
+        4,
+        2,
+        1,
+    );
+    g_signal_connect_data(
+        desktop_button,
+        cs("clicked").as_ptr(),
+        install_desktop_clicked as *const c_void,
+        d,
+        None,
+        0,
+    );
     gtk_notebook_append_page(notebook, appearance_page, label("Appearance"));
 
     let scoring_page = grid();
@@ -1416,6 +1438,21 @@ unsafe extern "C" fn open_link_clicked(_: Widget, data: Ptr) {
 unsafe extern "C" fn settings_clicked(_: Widget, data: Ptr) {
     settings(data.cast());
 }
+unsafe extern "C" fn install_desktop_clicked(_: Widget, dialog: Ptr) {
+    match integration::install() {
+        Ok(()) => {
+            message(
+                dialog,
+                "Desktop icon installed",
+                "Launch Purchase Priority from your application menu. Your desktop may need a moment to refresh.",
+                false,
+            );
+        }
+        Err(error) => {
+            message(dialog, "Desktop icon installation failed", &error, false);
+        }
+    }
+}
 unsafe extern "C" fn save_clicked(_: Widget, data: Ptr) {
     save(data.cast());
 }
@@ -1576,7 +1613,7 @@ Price vs similar products: {}",
 
 pub fn run() -> Result<(), String> {
     unsafe {
-        g_set_prgname(b"ppa-desktop\0".as_ptr().cast());
+        g_set_prgname(integration::APP_ID_C.as_ptr().cast());
         if gtk_init_check(null_mut(), null_mut()) == 0 {
             return Err(
                 "Cannot open a graphical display. Run from a Linux desktop session.".into(),
@@ -1592,7 +1629,7 @@ pub fn run() -> Result<(), String> {
             Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
         };
         let theme_provider = install_theme(state.appearance)?;
-        let window = gtk_window_new(0);
+        let (window, application) = integration::create_window();
         icon::set_window_icon(window);
         gtk_window_set_title(window, cs("Purchase Priority Register").as_ptr());
         gtk_window_set_default_size(window, 1060, 540);
@@ -1713,6 +1750,9 @@ pub fn run() -> Result<(), String> {
         (*app).chrome.apply((*app).state.appearance.style);
         gtk_widget_grab_focus(view);
         gtk_main();
+        if !application.is_null() {
+            g_object_unref(application);
+        }
         remove_theme((*app).theme_provider);
         drop(Box::from_raw(app));
         Ok(())

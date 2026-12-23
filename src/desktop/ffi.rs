@@ -33,6 +33,9 @@ extern "C" {
     pub fn gtk_main();
     pub fn gtk_main_quit();
     pub fn gtk_window_new(kind: c_int) -> Widget;
+    pub fn gtk_application_new(application_id: *const c_char, flags: c_uint) -> Ptr;
+    pub fn gtk_application_window_new(application: Ptr) -> Widget;
+    pub fn gtk_window_set_wmclass(window: Widget, wm_name: *const c_char, wm_class: *const c_char);
     pub fn gtk_window_set_title(window: Widget, title: *const c_char);
     pub fn gtk_window_set_icon(window: Widget, pixbuf: Ptr);
     pub fn gtk_window_set_default_size(window: Widget, width: c_int, height: c_int);
@@ -245,6 +248,7 @@ extern "C" {
 
 #[link(name = "libgio-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
 extern "C" {
+    pub fn g_application_register(application: Ptr, cancellable: Ptr, error: *mut Ptr) -> c_int;
     pub fn g_app_info_launch_default_for_uri(
         uri: *const c_char,
         context: Ptr,
