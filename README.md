@@ -54,7 +54,7 @@ Recommendations are provisional guidance:
 
 - **Buy now** when necessity is 4–5, or necessity is at least 2 and urgency is 4–5.
 - **Wait** when an item has some benefit but does not meet the Buy now rule.
-- **Avoid** when necessity and want are both zero.
+- **Avoid** when necessity, want, and delay consequence are all zero.
 - **Review** when necessity and want are zero but delay consequence is positive.
 
 An optional **price comparison rating** is displayed in Score details and does not affect the score or budget. Ratings run from **1 — Much more expensive**, through **3 — Similar price**, to **5 — Much less expensive**. Optional owned-item impact and product links provide context.
