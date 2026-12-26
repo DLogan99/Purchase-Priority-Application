@@ -1,4 +1,6 @@
 mod ffi;
+mod icon;
+mod integration;
 mod layout;
 mod rating_labels;
 mod theme;
@@ -579,7 +581,11 @@ impl App {
             ranks.len(),
             self.state.as_of,
             budget,
-            if self.dirty { "   |   Unsaved" } else { "" }
+            if self.dirty {
+                "   |   Unsaved"
+            } else {
+                "   |   Auto save on"
+            }
         );
         gtk_label_set_text(self.summary, cs(&summary).as_ptr());
         gtk_widget_set_visible(self.empty_hint, ranks.is_empty() as i32);
@@ -634,6 +640,7 @@ const DELAY: [&str; 6] = [
 ];
 
 unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
+    let mut applied = false;
     let previous =
         editing.and_then(|id| (*app).state.purchases.iter().find(|p| p.id == id).cloned());
     let now = match local_today() {
@@ -873,6 +880,7 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
                     (*app).state.purchases.push(purchase);
                 }
                 (*app).dirty = true;
+                applied = true;
                 (*app).refresh();
                 break;
             }
@@ -882,9 +890,13 @@ unsafe fn edit_purchase(app: *mut App, editing: Option<u32>) {
         }
     }
     gtk_widget_destroy(d);
+    if applied {
+        save(app);
+    }
 }
 
 unsafe fn settings(app: *mut App) {
+    let mut applied = false;
     let state = (*app).state.clone();
     let (d, area) = dialog((*app).window, "Settings", "Apply");
     gtk_window_set_default_size(d, 580, 340);
@@ -917,6 +929,27 @@ unsafe fn settings(app: *mut App) {
         2,
         2,
         1,
+    );
+    let desktop_button = gtk_button_new_with_label(cs("Install desktop icon").as_ptr());
+    gtk_grid_attach(appearance_page, desktop_button, 0, 3, 2, 1);
+    gtk_grid_attach(
+        appearance_page,
+        styled_label(
+            "Adds this application to your user menu so Linux taskbars can find its icon.",
+            "ppa-hint",
+        ),
+        0,
+        4,
+        2,
+        1,
+    );
+    g_signal_connect_data(
+        desktop_button,
+        cs("clicked").as_ptr(),
+        install_desktop_clicked as *const c_void,
+        d,
+        None,
+        0,
     );
     gtk_notebook_append_page(notebook, appearance_page, label("Appearance"));
 
@@ -957,10 +990,7 @@ unsafe fn settings(app: *mut App) {
 
     gtk_box_pack_start(
         area,
-        styled_label(
-            "Apply updates this session. Save the register to keep your settings.",
-            "ppa-hint",
-        ),
+        styled_label("Applied settings are saved automatically.", "ppa-hint"),
         0,
         0,
         5,
@@ -1015,6 +1045,7 @@ unsafe fn settings(app: *mut App) {
                 state.as_of = date;
                 state.appearance = appearance;
                 (*app).dirty |= changed;
+                applied = changed;
                 (*app).refresh();
                 break;
             }
@@ -1024,6 +1055,9 @@ unsafe fn settings(app: *mut App) {
         }
     }
     gtk_widget_destroy(d);
+    if applied {
+        save(app);
+    }
 }
 
 unsafe fn save(app: *mut App) -> bool {
@@ -1312,7 +1346,7 @@ unsafe extern "C" fn import_clicked(_: Widget, data: Ptr) {
         }
     };
     if !message((*app).window, "Restore CSV",
-        "Replace the current register and settings with this backup? Save to make the restored data permanent.", true) {
+        "Replace the current register and settings with this backup? The restored data will be saved automatically.", true) {
         return;
     }
     if let Err(error) = (*app).apply_appearance(state.appearance) {
@@ -1324,6 +1358,7 @@ unsafe extern "C" fn import_clicked(_: Widget, data: Ptr) {
     (*app).state = state;
     (*app).dirty = true;
     (*app).refresh();
+    save(app);
 }
 
 unsafe extern "C" fn add_clicked(_: Widget, data: Ptr) {
@@ -1350,6 +1385,7 @@ unsafe extern "C" fn remove_clicked(_: Widget, data: Ptr) {
             (*app).state.purchases.retain(|p| p.id != id);
             (*app).dirty = true;
             (*app).refresh();
+            save(app);
         }
     } else {
         message(
@@ -1401,6 +1437,21 @@ unsafe extern "C" fn open_link_clicked(_: Widget, data: Ptr) {
 }
 unsafe extern "C" fn settings_clicked(_: Widget, data: Ptr) {
     settings(data.cast());
+}
+unsafe extern "C" fn install_desktop_clicked(_: Widget, dialog: Ptr) {
+    match integration::install() {
+        Ok(()) => {
+            message(
+                dialog,
+                "Desktop icon installed",
+                "Launch Purchase Priority from your application menu. Your desktop may need a moment to refresh.",
+                false,
+            );
+        }
+        Err(error) => {
+            message(dialog, "Desktop icon installation failed", &error, false);
+        }
+    }
 }
 unsafe extern "C" fn save_clicked(_: Widget, data: Ptr) {
     save(data.cast());
@@ -1562,6 +1613,7 @@ Price vs similar products: {}",
 
 pub fn run() -> Result<(), String> {
     unsafe {
+        g_set_prgname(integration::APP_ID_C.as_ptr().cast());
         if gtk_init_check(null_mut(), null_mut()) == 0 {
             return Err(
                 "Cannot open a graphical display. Run from a Linux desktop session.".into(),
@@ -1577,7 +1629,8 @@ pub fn run() -> Result<(), String> {
             Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
         };
         let theme_provider = install_theme(state.appearance)?;
-        let window = gtk_window_new(0);
+        let (window, application) = integration::create_window();
+        icon::set_window_icon(window);
         gtk_window_set_title(window, cs("Purchase Priority Register").as_ptr());
         gtk_window_set_default_size(window, 1060, 540);
         gtk_window_set_position(window, 1);
@@ -1697,6 +1750,9 @@ pub fn run() -> Result<(), String> {
         (*app).chrome.apply((*app).state.appearance.style);
         gtk_widget_grab_focus(view);
         gtk_main();
+        if !application.is_null() {
+            g_object_unref(application);
+        }
         remove_theme((*app).theme_provider);
         drop(Box::from_raw(app));
         Ok(())

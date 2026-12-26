@@ -5,8 +5,13 @@ set -euo pipefail
 root="$(pwd)"
 tools="$root/target/packaging-tools"
 appdir="$root/target/Ppa.AppDir"
+desktop_assets="$root/target/desktop-integration"
+app_id="io.github.dlogan99.PurchasePriority"
 binary="$root/target/x86_64-unknown-linux-gnu/release/ppa-desktop"
 mkdir -p "$tools" "$root/dist"
+mkdir -p "$desktop_assets"
+cp packaging/ppa.desktop "$desktop_assets/$app_id.desktop"
+cp packaging/ppa.svg "$desktop_assets/$app_id.svg"
 test -x "$binary"
 rm -rf "$appdir"
 
@@ -29,7 +34,7 @@ export ARCH=x86_64
 export LDAI_OUTPUT="$root/dist/PPA-linux-x86_64.AppImage"
 "$tools/linuxdeploy-x86_64.AppImage" \
   --appdir "$appdir" --executable "$binary" \
-  --desktop-file "$root/packaging/ppa.desktop" --icon-file "$root/packaging/ppa.svg" \
+  --desktop-file "$desktop_assets/$app_id.desktop" --icon-file "$desktop_assets/$app_id.svg" \
   --plugin gtk --output appimage
 test -s "$LDAI_OUTPUT"
 chmod +x "$LDAI_OUTPUT"

@@ -1,5 +1,15 @@
+<!-- Purchase Priority Application -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="4" y="4" width="120" height="120" rx="12" fill="#394630"/>
-  <path d="M26 28h76v72H26z" fill="#e0dfc3"/>
-  <path d="M26 46h76M26 64h76M26 82h76M50 28v72M76 28v72" stroke="#566046" stroke-width="4"/>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="#26372e"/>
+  <rect x="16" y="16" width="96" height="96" rx="12" fill="#405744"/>
+  <g fill="#e8e7d0">
+    <rect x="36" y="35" width="60" height="12" rx="3"/>
+    <rect x="36" y="58" width="44" height="12" rx="3"/>
+    <rect x="36" y="81" width="28" height="12" rx="3"/>
+  </g>
+  <g fill="#efb957">
+    <circle cx="26" cy="41" r="4"/>
+    <circle cx="26" cy="64" r="4"/>
+    <circle cx="26" cy="87" r="4"/>
+  </g>
 </svg>
