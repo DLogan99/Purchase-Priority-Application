@@ -1,45 +1,41 @@
 # Purchase Priority Application
 
-A local Rust application for ranking purchases, explaining priorities and allocating a budget.
+Purchase Priority is a local Rust desktop app for recording purchases, comparing their priority, and optionally allocating a budget.
 
-Alpha v3 includes Reactor, Modern and Minimal desktop layouts with selectable color schemes. See [desktop settings](Context/Appearance.md). See [Alpha v3 notes](Context/Alpha-v3.md) and [Alpha v2 scoring notes](Context/Alpha-v2.md).
+## Linux desktop app
 
-## Linux desktop application
+The [GitHub Releases page](https://github.com/DLogan99/Purchase-Priority-Application/releases) is the durable download location. A published release is not yet available. Pull request build artifacts can be downloaded from the [Linux build workflow](https://github.com/DLogan99/Purchase-Priority-Application/actions/workflows/linux-release.yml).
 
-Download the Linux desktop AppImage from the [GitHub Releases](https://github.com/DLogan99/Purchase-Priority-Application/releases) page. Pull request builds are available under Artifacts in the [Linux workflow](https://github.com/DLogan99/Purchase-Priority-Application/actions/workflows/linux-release.yml).
-
-Extract the Actions artifact if necessary, then run the AppImage from a terminal or file manager.
+Run the x86-64 AppImage from a terminal or file manager:
 
 ```sh
 chmod +x PPA-linux-x86_64.AppImage
 ./PPA-linux-x86_64.AppImage
 ```
 
-The application opens a native window. It works offline after download and needs no browser, local web server or Rust installation. The Linux build targets x86-64 systems compatible with the Ubuntu 22.04 baseline and requires an X11 or XWayland desktop session. If FUSE is unavailable, use `./PPA-linux-x86_64.AppImage --appimage-extract-and-run`.
+The app opens a native window and works offline after download. It needs no browser, local web server, or Rust installation. The packaged build targets Ubuntu 22.04-compatible x86-64 systems and an X11 or XWayland desktop. If FUSE is unavailable, run `./PPA-linux-x86_64.AppImage --appimage-extract-and-run`.
 
-For Linux taskbar and application menu icons, open **Settings → Appearance → Install desktop icon**. This adds a desktop entry and icon to your user data directory. Launch the app from the application menu after installation. If you move the AppImage, run it from its new location and install the icon again. Some desktops take a moment to refresh their menus.
+To add an application-menu and taskbar entry, open **Settings → Appearance → Install desktop icon**. This installs a user-level desktop entry and icon. If you move the AppImage, run it from its new location and install the icon again. To remove the integration, delete `io.github.dlogan99.PurchasePriority.desktop` from `applications` and `io.github.dlogan99.PurchasePriority.svg` from `icons/hicolor/scalable/apps` under `$XDG_DATA_HOME`, or under `$HOME/.local/share` when `XDG_DATA_HOME` is not set to an absolute path.
 
-To remove the integration, delete `io.github.dlogan99.PurchasePriority.desktop` from the `applications` directory and `io.github.dlogan99.PurchasePriority.svg` from `icons/hicolor/scalable/apps` in `$XDG_DATA_HOME` or `$HOME/.local/share`. The application has no system tray service.
+## Working with purchases
 
-## Use the application
+Choose **Add** or press **Ctrl+N** to enter a purchase. Select a row and choose **Edit** or press **Ctrl+E** to change it. **Remove** deletes the selected item after confirmation.
 
-1. Choose **Add** or press **Ctrl+N** to enter a purchase. Select a row and use **Edit** or **Ctrl+E** to change it. Use **Remove** to delete it.
-2. Choose **Settings** to set the layout and color scheme, optional USD budget, weights and reference date. Applied changes are saved automatically.
-3. Adding, editing, removing and restoring items also saves automatically. The application restores the saved state when it starts. If a save fails, the register remains marked unsaved. Choose **Save** or press **Ctrl+S** to retry.
+Settings include the layout, color scheme, optional USD budget, score weights, and reference date. The reference date follows the local date by default. You can set a fixed date for comparison.
 
-The default data file is `$XDG_DATA_HOME/ppa/state.ppa` when `XDG_DATA_HOME` is an absolute path, otherwise `$HOME/.local/share/ppa/state.ppa`. Set `PPA_DATA_FILE` to override it.
+Changes to purchases and settings save automatically. On launch, the app restores the saved register. If a save fails, the app reports the failure and keeps the changes in memory. Choose **Save** or press **Ctrl+S** to retry. Restoring a CSV backup validates it first, asks before replacing the current register, then saves the restored data automatically.
 
-Snapshots are validated and saved through a temporary file and rename. Version 5 stores appearance preferences and category ratings. Older scalar ratings are preserved in the corresponding Other categories. Snapshots before version 5 use the Reactor and Phosphor defaults. Each save checks the current revision under a file lock. If another session saved first, the stale save is rejected. Preserve unsaved edits before reloading the latest register.
+The default snapshot path is `$XDG_DATA_HOME/ppa/state.ppa` when `XDG_DATA_HOME` is absolute. Otherwise it is `$HOME/.local/share/ppa/state.ppa`. Set `PPA_DATA_FILE` to override the path.
 
-A corrupt or unsupported snapshot is preserved and saving is blocked. Stop the app, copy the file to a safe location, then restore a valid copy or move the damaged file aside before restarting. An interrupted save may leave a lock file beside the snapshot. Remove it only after confirming no instance is saving.
+## Ratings and scoring
 
-## Scoring and budget
+Necessity and want each have six categories. The app uses the highest rating within each dimension so overlapping categories do not add twice.
 
-Rate each necessity category for the residual disruption of going without the minimum adequate purchase over the next 30 days, after using adequate alternatives. Categories cover basic needs, health and safety, essential transport, work and education, household and care, and other. The scale runs from 0 for no practical need through minor and recurring inconvenience, important function disruption and serious loss, to 5 for critical harm or loss of basic needs.
+Necessity categories are **Basic needs**, **Health / safety**, **Essential transport**, **Work / education**, **Household / care**, and **Other**. Rate the disruption from going without the minimum adequate purchase after using adequate alternatives, over the next 30 days.
 
-Rate discretionary satisfaction separately for hobby and enjoyment, convenience, comfort, learning, social value and other. The scale runs from 0 for no desire through slight, mild, moderate and strong interest to 5 for very strong interest. The highest category rating becomes the necessity or want total. This avoids adding overlapping benefits twice. Score details show the category ratings and weighted contributions.
+Want categories are **Hobby / enjoyment**, **Convenience**, **Comfort**, **Learning**, **Social**, and **Other**. Rate the personal benefit. Both dimensions use a 0–5 scale with category-specific descriptions in the purchase editor and Score details.
 
-Enter days from the added date until the item is needed, or leave the field blank for no deadline. Delivery lead days default to zero. Elapsed time reduces the remaining days, and lead time is subtracted to determine days until action. Past deadlines count as zero days. Urgency uses the following provisional bands.
+Urgency uses the entered **days until needed**, adjusted for how long the purchase has already been in the register and any **lead days**.
 
 | Days until action | Urgency |
 |---|---:|
@@ -50,17 +46,51 @@ Enter days from the added date until the item is needed, or leave the field blan
 | 31–90 | 1 |
 | Over 90 or no deadline | 0 |
 
-The score is necessity × 50 + urgency × 30 + want × 20 by default. Weights are configurable. The optional delay consequence and adequate alternative fields provide context. An item with zero necessity, want and consequence is marked **Skip**. Zero necessity and want with a positive consequence is flagged for review. Equal scores sort by oldest added date, then ascending ID. The date does not add a separate penalty.
+The default score is `necessity × 50 + urgency × 30 + want × 20`. Weights can be changed in Settings. Score details show the category ratings, weighted contributions, and total.
 
-The Recommendation column gives a simple action even without a budget. **Buy now** means necessity is 4–5, or necessity is at least 2 and urgency is 4–5. **Wait** means the item has some benefit but does not meet that rule. **Avoid** means necessity and want are both zero. **Review** flags conflicting delay evidence for an item with zero necessity and want. These are provisional decision rules.
+The optional **delay consequence** and **adequate alternative** fields provide additional context. If necessity, want, and delay consequence are all zero, the item is marked **Skip**. If necessity and want are zero but delay consequence is positive, the item is marked **Review**. Ties in ranking order use the oldest added date, then the lower ID.
 
-A budget allocates USD cents in ranking order to Buy now candidates. Wait items do not reserve funds. Items that fit are selected. Items that do not fit are deferred and the available balance and shortfall are shown. When a budget is set, items without funds or a price show **Wait** until they can be selected. The separate Budget column explains allocation. Missing prices and items needing review are deferred. Skipped items do not consume the budget. This greedy method can miss a better combination and does not model reserves, dependencies or recurring costs.
+Recommendations are provisional guidance:
 
-Weights and thresholds are provisional design assumptions. Conceptual background comes from [HM Treasury MCDA guidance](https://www.gov.uk/government/publications/green-book-supplementary-guidance-multi-criteria-decision-analysis/use-of-multi-criteria-decision-analysis-in-options-appraisal-of-economic-cases), the [UK multi-criteria analysis manual](https://assets.publishing.service.gov.uk/media/5a790545e5274a2acd18b975/1132618.pdf), [OpenStax consumer choices](https://openstax.org/books/principles-microeconomics-3e/pages/6-key-concepts-and-summary) and [OpenStax budget constraints](https://openstax.org/books/principles-macroeconomics-3e/pages/2-1-how-individuals-make-choices-based-on-their-budget-constraint). These sources do not establish the numerical bands or weights.
+- **Buy now** when necessity is 4–5, or necessity is at least 2 and urgency is 4–5.
+- **Wait** when an item has some benefit but does not meet the Buy now rule.
+- **Avoid** when necessity, want, and delay consequence are all zero.
+- **Review** when necessity and want are zero but delay consequence is positive.
+
+An optional **price comparison rating** is displayed in Score details and does not affect the score or budget. Ratings run from **1 — Much more expensive**, through **3 — Similar price**, to **5 — Much less expensive**. Optional owned-item impact and product links provide context.
+
+With a budget set, allocation follows ranking order and only considers **Buy now** items. Items that fit are selected. Items without a price, items that exceed the available balance, and lower-priority **Wait** items are deferred. The Budget column shows the decision, available balance, and any shortfall. **Avoid** items are skipped and **Review** items remain flagged. This simple greedy allocation can miss a better combination and does not model reserves, dependencies, or recurring costs. Without a budget, the recommendation does not depend on affordability.
+
+Weights, thresholds, and recommendation rules are provisional design assumptions. Background reading includes [HM Treasury MCDA guidance](https://www.gov.uk/government/publications/green-book-supplementary-guidance-multi-criteria-decision-analysis/use-of-multi-criteria-decision-analysis-in-options-appraisal-of-economic-cases), the [UK multi-criteria analysis manual](https://assets.publishing.service.gov.uk/media/5a790545e5274a2acd18b975/1132618.pdf), [OpenStax consumer choices](https://openstax.org/books/principles-microeconomics-3e/pages/6-key-concepts-and-summary), and [OpenStax budget constraints](https://openstax.org/books/principles-macroeconomics-3e/pages/2-1-how-individuals-make-choices-based-on-their-budget-constraint). These sources do not establish the app's numerical weights or bands.
+
+## Backups and saved data
+
+Use **Export CSV** to save the register, settings, and purchase inputs. The CSV includes metadata and a defined header row. Keep both intact. CSV fields are quoted and protected against spreadsheet formula execution.
+
+Use **Restore CSV** to choose a backup and confirm replacement. The app checks the complete file before changing the register. The restored register is saved automatically. Restore accepts the app's CSV backup format, not arbitrary spreadsheets.
+
+Local snapshots use format **V8**. The app accepts V1–V7 and migrates older data when it is saved in the current format:
+
+- V1 stored scalar ratings and no reference date. Its date is set to today in UTC when loaded.
+- V2 added a reference date. V1–V3 scalar ratings load into the **Other** necessity and want categories.
+- V3 added revision tracking and the follow-today setting.
+- V4 added category ratings.
+- V5 added appearance style and color scheme.
+- V6 added product URLs.
+- V7 added owned-item impact and unit-price comparison data.
+- V8 added the price comparison rating.
+
+Snapshots are validated before use and written through a temporary file and rename. Each save checks the file revision under a lock. If another running session saved first, a stale save is rejected. Preserve unsaved changes before reloading the latest register. A corrupt or unsupported snapshot is preserved and saving is blocked. An interrupted save may leave a lock file beside the snapshot. Remove it only after confirming no app instance is saving.
+
+## Sorting
+
+Click a column header to make it the primary sort key. Click it again to reverse its direction. Click another header to add it as a lower-priority key, or promote an existing secondary key to primary. The arrow shows ascending or descending order, and the number shows each key's priority. Sorting changes the displayed rows only; budget allocation remains in ranking order.
+
+The columns are **ID**, **Item**, **Recommendation**, **Added**, **Cost**, **Needed**, **N**, **U**, **W**, **Score**, and **Budget**. Empty values sort consistently with the selected direction.
 
 ## Run from source
 
-Install the pinned Rust toolchain in `rust-toolchain.toml`, then run
+Install the Rust toolchain pinned in `rust-toolchain.toml`, then run:
 
 ```sh
 cargo run --locked --bin ppa-desktop
@@ -68,33 +98,17 @@ cargo run --locked --bin purchase-priority -- --help
 cargo run --locked --bin purchase-priority -- --as-of 2027-01-11 --budget 150 --purchase 1 "Boots" 5 2 10 4 no --added 1 2027-01-01 --price 1 120 --lead 1 3
 ```
 
-The CLI accepts repeated `--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE yes|no` arguments. Use `--added ID YYYY-MM-DD`, `--price ID USD` and `--lead ID DAYS` for optional per-item values. Added dates default to the reference date, which defaults to today in UTC. `--weights N,U,W` changes weights. The CLI calculates from arguments and does not save the worksheet.
+The CLI accepts repeated `--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE yes|no` arguments. Use `--added ID YYYY-MM-DD`, `--price ID USD`, and `--lead ID DAYS` for per-item values. Added dates default to the reference date, which defaults to today in UTC. Use `--weights NECESSITY,URGENCY,WANT` to change weights. The CLI calculates from its arguments and does not save the worksheet.
 
-## Structure
+## Project structure and development
 
-- `src/ranking.rs` calculates scores and deterministic ordering.
-- `src/timing.rs` handles dates, lead times and USD amounts.
-- `src/budget.rs` allocates the budget and explains decisions.
-- `src/storage.rs` validates and saves versioned local snapshots.
+- `src/ranking.rs` calculates scores, recommendations, and ranking.
+- `src/timing.rs` handles dates, lead days, and USD amounts.
+- `src/budget.rs` allocates an optional budget.
+- `src/storage.rs` validates and saves V8 snapshots and exports/restores CSV backups.
 - `src/main.rs` provides the CLI.
 - `src/bin/ppa-desktop.rs` starts the native desktop application.
-- `src/desktop/` contains the native interface and GTK bindings.
+- `src/desktop/` contains the desktop interface and GTK bindings.
+- `packaging/` contains Linux desktop integration assets and the AppImage packaging script.
 
-## Development and releases
-
-The toolchain is pinned and `Cargo.lock` is committed. Linux source builds need the GTK 3 runtime libraries. Use `cargo check --locked` for a compile check and `cargo test --locked` for the approved regression tests. Run the GTK appearance and keyboard check on Linux with `xvfb-run -a env PPA_GTK_INTEGRATION=1 cargo test --locked --test gtk_keyboard`. Follow `AGENTS.md` for testing and review approvals.
-
-After merging the release workflow, push a version tag such as `v0.1.0-alpha.1`. GitHub Actions builds the Linux AppImage and attaches it to the release. Hyphenated tags are prereleases. Re-running the workflow replaces matching assets.
-
-
-## CSV backups
-
-Use **Export CSV** to save the complete register and settings. Use **Restore CSV**
-to load a backup created by the app and confirm replacement. The restored data
-is saved automatically. Restore validates the entire backup before changing the
-current register. The CSV includes metadata and raw inputs as well as purchase
-records, so keep its header and structure intact when editing it.
-
-Click a register header to make it the primary sort key. Earlier sort keys
-remain in use for ties. Click the primary header again to reverse its direction.
-The number beside an arrow shows the sort priority.
+The pinned toolchain and `Cargo.lock` support reproducible builds. Source builds on Linux need GTK 3 libraries. Use `cargo check --locked` for a compile check and `cargo test --locked` for approved regression tests. The Linux workflow builds the x86-64 AppImage on Ubuntu 22.04-compatible infrastructure. Tagged builds publish a release. No durable tagged release is published yet.
