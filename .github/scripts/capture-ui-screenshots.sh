@@ -42,13 +42,20 @@ STATE
 
   # The lock file check stops us from borrowing someone else's display.
   [[ ! -e "/tmp/.X$4-lock" ]] || die "display $DISPLAY is already in use"
-  Xvfb "$DISPLAY" -screen 0 "${width}x${height}x24" -nolisten tcp >"$tmpdir/$name.log" 2>&1 &
+  # -noreset: otherwise the server resets when the readiness probe, its only
+  # client, disconnects, and the application can connect mid-reset.
+  Xvfb "$DISPLAY" -screen 0 "${width}x${height}x24" -nolisten tcp -noreset >"$tmpdir/$name.log" 2>&1 &
   xserver=$!
+  local ready=""
   for _ in {1..100}; do
-    xdotool getmouselocation >/dev/null 2>&1 && break
+    if xdotool getmouselocation >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
     sleep 0.1
   done
   kill -0 "$xserver" 2>/dev/null || die "Xvfb exited"
+  [[ -n "$ready" ]] || die "Xvfb not ready"
 
   PPA_DATA_FILE="$data" "$binary" >>"$tmpdir/$name.log" 2>&1 &
   app=$!
