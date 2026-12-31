@@ -4,6 +4,7 @@ window, dialog, .background {
   color: @TEXT@;
   font-size: 13px;
 }
+window { caret-color: @FOCUS@; }
 label { color: @TEXT@; }
 .ppa-heading { color: @HEADING@; background-color: @PANEL@; }
 .ppa-hint { color: @MUTED@; }
@@ -26,6 +27,7 @@ button.primary-action, button.primary-action:hover {
   font-weight: bold;
 }
 button.primary-action label { color: @ON_ACCENT@; }
+button:disabled label { color: @MUTED@; }
 entry, textview, textview text { color: @TEXT@; background-color: @INPUT@; }
 menu, menuitem, popover { color: @TEXT@; background-color: @PANEL@; }
 menuitem:hover, menuitem:selected { color: @ON_ACCENT@; background-color: @ACCENT@; }
@@ -44,6 +46,7 @@ treeview.view:selected, treeview.view:selected:focus {
   background-color: @ACCENT@;
 }
 treeview header button { color: @HEADING@; background-color: @HEADER@; }
+treeview header button:hover { background-color: @HOVER@; }
 button:focus, entry:focus, combobox:focus, treeview.view:focus {
   outline-color: @FOCUS@;
   outline-style: solid;
