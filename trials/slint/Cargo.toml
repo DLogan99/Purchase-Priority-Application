@@ -21,7 +21,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 
 [build-dependencies]
-slint-build = { version = "=1.19.1", default-features = false }
+slint-build = { version = "=1.19.1", default-features = false, features = ["compat-1-18"] }
 
 [profile.dev]
 debug = false
