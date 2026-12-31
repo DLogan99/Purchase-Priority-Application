@@ -1,0 +1,347 @@
+// Reactor Add form: a commissioning desk. Everything is on one panel, with rotary selectors
+// for the ratings and a live gauge showing the score the entries would produce.
+import { App, Draft } from "../register.slint";
+import { Steel, Label, Plate, Lamp, Readout, Gauge, Meter, Knob, Entry, Selector, PushButton } from "parts.slint";
+
+component KnobBank inherits Plate {
+    in property <[string]> names;
+    in property <[[string]]> texts;
+    in property <[int]> values;
+    in property <color> tint;
+    in property <string> intro;
+    in property <bool> large;
+    property <int> active: -1;
+    callback turned(category: int, value: int);
+
+    property <int> columns: root.large ? 3 : 6;
+    property <length> knob: root.large ? 132px : 84px;
+    property <length> cell-width: (root.width - 28px) / root.columns;
+    property <length> cell-height: (root.height - 64px) / (6 / root.columns);
+    for name[i] in root.names: Knob {
+        x: 14px + i.mod(root.columns) * root.cell-width + 2px;
+        y: 27px + floor(i / root.columns) * root.cell-height + (root.cell-height - self.height) / 2;
+        width: root.cell-width - 4px;
+        height: self.size + 38px;
+        size: root.knob;
+        label: name;
+        tint: root.tint;
+        value: root.values[i];
+        meaning: root.texts[i][root.values[i]];
+        focused => { root.active = i; }
+        picked(value) => {
+            root.active = i;
+            root.turned(i, value);
+        }
+    }
+    // Shared legend for the last knob touched.
+    Rectangle {
+        x: 14px;
+        y: parent.height - self.height - 8px;
+        width: parent.width - 28px;
+        height: root.large ? 30px : 22px;
+        border-radius: 2px;
+        background: Steel.well;
+        Label {
+            x: 8px;
+            width: parent.width - 16px;
+            letter-spacing: 0px;
+            font-size: root.large ? 19px : 15px;
+            color: root.active < 0 ? Steel.muted : root.tint;
+            text: root.active < 0
+                ? root.intro
+                : root.names[root.active] + " " + root.values[root.active] + ": " + root.texts[root.active][root.values[root.active]];
+            accessible-role: AccessibleRole.none;
+        }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> on;
+    callback flipped();
+    height: 34px;
+    vertical-stretch: 0;
+    forward-focus: scope;
+    accessible-role: AccessibleRole.switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flipped(); }
+    border-radius: 5px;
+    border-width: 2px;
+    border-color: scope.has-focus ? Steel.bright : transparent;
+    background: scope.has-focus ? #2c3d25 : transparent;
+    slot := Rectangle {
+        x: 5px;
+        width: 44px;
+        height: 20px;
+        border-radius: 10px;
+        background: Steel.well;
+        border-width: 1px;
+        border-color: #3c4f36;
+        Rectangle {
+            x: root.on ? 23px : 1px;
+            animate x { duration: 100ms; }
+            width: 20px;
+            height: 18px;
+            border-radius: 9px;
+            background: @linear-gradient(180deg, #a3b598 0%, #4d5f46 100%);
+        }
+    }
+    Label {
+        x: 58px;
+        width: parent.width - 62px;
+        text: root.label + (root.on ? ": YES" : ": NO");
+        letter-spacing: 0px;
+        font-size: 15px;
+        color: root.on ? Steel.green : Steel.muted;
+        accessible-role: AccessibleRole.none;
+    }
+    TouchArea {
+        clicked => {
+            scope.focus();
+            root.flipped();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.flipped();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+export component ReactorAdd inherits Rectangle {
+    property <bool> large: root.height > 760px && root.width > 1300px;
+    background: @linear-gradient(180deg, #141c14 0%, Steel.room 60%);
+
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        padding: root.large ? 16px : 8px;
+        spacing: root.large ? 12px : 6px;
+
+        HorizontalLayout {
+            height: root.large ? 46px : 34px;
+            spacing: 8px;
+            Label {
+                horizontal-stretch: 1;
+                text: "ADD ITEM";
+                font-size: root.large ? 28px : 20px;
+                letter-spacing: 2px;
+                color: Steel.bright;
+                vertical-alignment: center;
+            }
+            Label {
+                text: "TAB MOVES   ARROWS OR 0-5 TURN A DIAL";
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: root.large ? 12px : 6px;
+
+            Plate {
+                title: "IDENTIFICATION";
+                width: root.large ? 360px : 226px;
+                VerticalLayout {
+                    padding: root.large ? 20px : 12px;
+                    padding-top: root.large ? 34px : 28px;
+                    spacing: root.large ? 28px : 9px;
+                    name := Entry {
+                        large: root.large;
+                        label: "ITEM NAME";
+                        placeholder: "Required";
+                        value <=> Draft.name;
+                        edited => { Draft.changed-value(); }
+                        init => { self.focus(); }
+                    }
+                    Entry {
+                        large: root.large;
+                        label: "COST USD";
+                        placeholder: "Blank if unknown";
+                        value <=> Draft.price;
+                        edited => { Draft.changed-value(); }
+                    }
+                    Entry {
+                        large: root.large;
+                        label: "PRODUCT LINK";
+                        placeholder: "Optional, https://...";
+                        value <=> Draft.url;
+                        edited => { Draft.changed-value(); }
+                    }
+                    Entry {
+                        large: root.large;
+                        label: "DAYS UNTIL NEEDED";
+                        placeholder: "Blank if no deadline";
+                        value <=> Draft.days;
+                        edited => { Draft.changed-value(); }
+                    }
+                    Entry {
+                        large: root.large;
+                        label: "LEAD DAYS TO OBTAIN IT";
+                        value <=> Draft.lead;
+                        edited => { Draft.changed-value(); }
+                    }
+                    Toggle {
+                        label: "Alternative exists";
+                        on: Draft.alternative;
+                        flipped => {
+                            Draft.alternative = !Draft.alternative;
+                            Draft.changed-value();
+                        }
+                    }
+                    Meter {
+                        large: root.large;
+                        label: "URGENCY FROM DAYS";
+                        value: Draft.urgency;
+                        tint: Steel.red;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: root.large ? 12px : 6px;
+                KnobBank {
+                    vertical-stretch: 1;
+                    preferred-height: 1px;
+                    title: "NECESSITY";
+                    intro: "Disruption left after using alternatives. The highest dial counts.";
+                    names: Draft.necessity-names;
+                    texts: Draft.necessity-texts;
+                    values: Draft.necessity;
+                    tint: Steel.green;
+                    large: root.large;
+                    turned(i, value) => {
+                        Draft.necessity[i] = value;
+                        Draft.changed-value();
+                    }
+                }
+                KnobBank {
+                    vertical-stretch: 1;
+                    preferred-height: 1px;
+                    title: "WANT";
+                    intro: "Satisfaction the item would bring. The highest dial counts.";
+                    names: Draft.want-names;
+                    texts: Draft.want-texts;
+                    values: Draft.want;
+                    tint: Steel.blue;
+                    large: root.large;
+                    turned(i, value) => {
+                        Draft.want[i] = value;
+                        Draft.changed-value();
+                    }
+                }
+            }
+
+            Plate {
+                title: "PROJECTED OUTPUT";
+                width: root.large ? 330px : 222px;
+                VerticalLayout {
+                    padding: root.large ? 20px : 12px;
+                    padding-top: root.large ? 34px : 28px;
+                    spacing: root.large ? 28px : 7px;
+                    Gauge {
+                        height: self.width * 0.58;
+                        level: Draft.level;
+                        caption: "% OF TOP SCORE";
+                    }
+                    HorizontalLayout {
+                        vertical-stretch: 0;
+                        spacing: 8px;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: "Projected score " + Draft.score + ", " + Draft.recommendation + " before budget";
+                        accessible-live-region: AccessibleLiveness.polite;
+                        Readout {
+                            width: root.large ? 110px : 74px;
+                            value: Draft.score;
+                            ghost: "888";
+                            size: root.large ? 28px : 19px;
+                            tint: Steel.lamp(Draft.verdict);
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Lamp { glow: Steel.lamp(Draft.verdict); }
+                        }
+                        Label {
+                            horizontal-stretch: 1;
+                            text: Draft.recommendation.to-uppercase();
+                            vertical-alignment: center;
+                            font-size: root.large ? 22px : 17px;
+                            color: Steel.lamp(Draft.verdict);
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                    Selector {
+                        large: root.large;
+                        label: "IF DELAYED";
+                        options: Draft.delay-names;
+                        value: Draft.delay;
+                        picked(value) => {
+                            Draft.delay = value;
+                            Draft.changed-value();
+                        }
+                    }
+                    Selector {
+                        large: root.large;
+                        label: "EFFECT ON OWNED ITEMS";
+                        options: Draft.impact-names;
+                        value: Draft.impact;
+                        picked(value) => { Draft.impact = value; }
+                    }
+                    Selector {
+                        large: root.large;
+                        label: "PRICE VS SIMILAR";
+                        options: Draft.price-names;
+                        value: Draft.price-rating;
+                        picked(value) => { Draft.price-rating = value; }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        PushButton {
+                            horizontal-stretch: 1;
+                            height: root.large ? 44px : 36px;
+                            primary: true;
+                            text: "SAVE";
+                            keys: "Ctrl+S";
+                            clicked => { Draft.submit(); }
+                        }
+                        PushButton {
+                            horizontal-stretch: 1;
+                            height: root.large ? 44px : 36px;
+                            text: "CANCEL";
+                            keys: "Esc";
+                            clicked => { Draft.cancel(); }
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 24px;
+            background: Draft.error == "" ? Steel.well : #4a1a10;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: Draft.error == "" ? #2a3826 : Steel.red;
+            Label {
+                x: 10px;
+                width: parent.width - 20px;
+                text: Draft.error == "" ? "Projected before budget. Saving adds the item to the register." : Draft.error;
+                color: Draft.error == "" ? Steel.muted : #ffd9cf;
+                letter-spacing: 0px;
+                font-size: 15px;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+        }
+    }
+}

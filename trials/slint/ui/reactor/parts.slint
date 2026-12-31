@@ -1,0 +1,607 @@
+// Controls that exist only on the Reactor console.
+import { Verdict } from "../register.slint";
+import "../../fonts/barlow-condensed/BarlowCondensed-Medium.ttf";
+import "../../fonts/barlow-condensed/BarlowCondensed-SemiBold.ttf";
+import "../../fonts/dseg7/DSEG7Classic-Bold.ttf";
+
+export global Steel {
+    out property <color> room: #0b100b;
+    out property <color> plate: #182218;
+    out property <color> plate-light: #223122;
+    out property <color> well: #070b07;
+    out property <color> edge: #3c4f36;
+    out property <color> ink: #c5edac;
+    out property <color> muted: #a9cd91;
+    out property <color> bright: #e6ffd2;
+    out property <color> amber: #f3c875;
+    out property <color> green: #7dff5e;
+    out property <color> red: #ff7a5c;
+    out property <color> blue: #83d7f5;
+    out property <color> ghost: #16200f;
+    out property <string> label: "Barlow Condensed";
+    out property <string> digits: "DSEG7 Classic";
+
+    public pure function lamp(verdict: Verdict) -> color {
+        verdict == Verdict.buy ? root.green
+            : verdict == Verdict.wait ? root.amber
+            : verdict == Verdict.review ? root.blue
+            : root.red
+    }
+}
+
+export component Label inherits Text {
+    font-family: Steel.label;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: Steel.muted;
+    overflow: elide;
+}
+
+// A bolted steel plate with an engraved title.
+export component Plate inherits Rectangle {
+    in property <string> title;
+    background: @linear-gradient(180deg, Steel.plate-light 0%, Steel.plate 12%, #131b13 100%);
+    border-color: Steel.edge;
+    border-width: 1px;
+    border-radius: 5px;
+    for corner in 4: Rectangle {
+        x: corner.mod(2) == 0 ? 6px : root.width - 13px;
+        y: corner < 2 ? 6px : root.height - 13px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: @linear-gradient(135deg, #7d8f72 0%, #2b3827 100%);
+        Rectangle {
+            width: 5px;
+            height: 1px;
+            background: #131b13;
+        }
+    }
+    if root.title != "": Label {
+        x: 20px;
+        y: 4px;
+        width: parent.width - 40px;
+        text: root.title;
+        horizontal-alignment: center;
+    }
+}
+
+export component Lamp inherits Rectangle {
+    in property <color> glow: Steel.green;
+    in property <bool> lit: true;
+    width: 16px;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: 2px;
+    border-color: #050805;
+    background: root.lit
+        ? @radial-gradient(circle, #ffffff 0%, root.glow 45%, root.glow.darker(80%) 100%)
+        : @radial-gradient(circle, root.glow.darker(250%) 0%, root.glow.darker(500%) 100%);
+    drop-shadow-blur: root.lit ? 12px : 0px;
+    drop-shadow-color: root.lit ? root.glow.with-alpha(70%) : transparent;
+}
+
+// Seven-segment window. Unlit segments stay faintly visible, as on real displays.
+export component Readout inherits Rectangle {
+    in property <string> value;
+    in property <string> ghost: "8888888";
+    in property <length> size: 20px;
+    in property <color> tint: Steel.amber;
+    in property <TextHorizontalAlignment> align: right;
+    background: Steel.well;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: #2a3826;
+    height: root.size + 12px;
+    clip: true;
+    Text {
+        x: 7px;
+        width: parent.width - 14px;
+        text: root.ghost;
+        font-family: Steel.digits;
+        font-size: root.size;
+        letter-spacing: 1px;
+        color: Steel.ghost;
+        horizontal-alignment: root.align;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+    Text {
+        x: 7px;
+        width: parent.width - 14px;
+        text: root.value;
+        font-family: Steel.digits;
+        font-size: root.size;
+        letter-spacing: 1px;
+        color: root.tint;
+        horizontal-alignment: root.align;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+}
+
+component Line inherits Path {
+    viewbox-width: 200;
+    viewbox-height: 116;
+}
+
+export component Gauge inherits Rectangle {
+    in property <float> level;
+    in property <string> caption;
+    property <float> shown: clamp(root.level, 0, 1);
+    property <angle> needle: 180deg - 180deg * root.shown;
+    animate shown { duration: 450ms; easing: ease-out; }
+    property <length> unit: min(root.width / 200, root.height / 116);
+
+    face := Rectangle {
+        width: 200 * root.unit;
+        height: 116 * root.unit;
+        background: @radial-gradient(circle, #1f2c1b 0%, #0a0f09 100%);
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Steel.edge;
+
+        Line { stroke: Steel.red; stroke-width: 5px; commands: "M 8.0 100.0 A 92 92 0 0 1 25.6 45.9"; }
+        Line { stroke: Steel.amber; stroke-width: 5px; commands: "M 25.6 45.9 A 92 92 0 0 1 71.6 12.5"; }
+        Line { stroke: Steel.green.darker(40%); stroke-width: 5px; commands: "M 71.6 12.5 A 92 92 0 0 1 192.0 100.0"; }
+        Line { stroke: Steel.muted; stroke-width: 1px; commands: "M 12.2 94.5 L 18.2 94.9 M 12.7 89.0 L 18.6 89.7 M 13.6 83.5 L 19.5 84.6 M 14.8 78.1 L 20.6 79.6 M 18.2 67.6 L 23.8 69.8 M 20.4 62.5 L 25.8 65.1 M 22.9 57.6 L 28.1 60.5 M 25.7 52.8 L 30.8 56.1 M 32.2 43.9 L 36.8 47.7 M 35.9 39.8 L 40.2 43.9 M 39.8 35.9 L 43.9 40.2 M 43.9 32.2 L 47.7 36.8 M 52.8 25.7 L 56.1 30.8 M 57.6 22.9 L 60.5 28.1 M 62.5 20.4 L 65.1 25.8 M 67.6 18.2 L 69.8 23.8 M 78.1 14.8 L 79.6 20.6 M 83.5 13.6 L 84.6 19.5 M 89.0 12.7 L 89.7 18.6 M 94.5 12.2 L 94.9 18.2 M 105.5 12.2 L 105.1 18.2 M 111.0 12.7 L 110.3 18.6 M 116.5 13.6 L 115.4 19.5 M 121.9 14.8 L 120.4 20.6 M 132.4 18.2 L 130.2 23.8 M 137.5 20.4 L 134.9 25.8 M 142.4 22.9 L 139.5 28.1 M 147.2 25.7 L 143.9 30.8 M 156.1 32.2 L 152.3 36.8 M 160.2 35.9 L 156.1 40.2 M 164.1 39.8 L 159.8 43.9 M 167.8 43.9 L 163.2 47.7 M 174.3 52.8 L 169.2 56.1 M 177.1 57.6 L 171.9 60.5 M 179.6 62.5 L 174.2 65.1 M 181.8 67.6 L 176.2 69.8 M 185.2 78.1 L 179.4 79.6 M 186.4 83.5 L 180.5 84.6 M 187.3 89.0 L 181.4 89.7 M 187.8 94.5 L 181.8 94.9"; }
+        Line { stroke: Steel.bright; stroke-width: 2px; commands: "M 12.0 100.0 L 24.0 100.0 M 16.3 72.8 L 27.7 76.5 M 28.8 48.3 L 38.5 55.3 M 48.3 28.8 L 55.3 38.5 M 72.8 16.3 L 76.5 27.7 M 100.0 12.0 L 100.0 24.0 M 127.2 16.3 L 123.5 27.7 M 151.7 28.8 L 144.7 38.5 M 171.2 48.3 L 161.5 55.3 M 183.7 72.8 L 172.3 76.5 M 188.0 100.0 L 176.0 100.0"; }
+        for mark in [0, 50, 100]: Label {
+            property <angle> at: 180deg - 180deg * mark / 100;
+            x: (100 + 63 * cos(self.at)) * root.unit - self.width / 2;
+            y: (100 - 63 * sin(self.at)) * root.unit - self.height / 2 + (mark == 50 ? 4 : -5) * root.unit;
+            text: mark;
+            font-size: max(12px, 11 * root.unit);
+            letter-spacing: 0px;
+            accessible-role: AccessibleRole.none;
+        }
+        Label {
+            y: 62 * root.unit;
+            width: 100%;
+            text: root.caption;
+            horizontal-alignment: center;
+            font-size: max(12px, 10 * root.unit);
+            accessible-role: AccessibleRole.none;
+        }
+        Line {
+            stroke: #ff9a6b;
+            stroke-width: 3px;
+            stroke-line-cap: round;
+            MoveTo { x: 100 - 12 * cos(root.needle); y: 100 + 12 * sin(root.needle); }
+            LineTo { x: 100 + 80 * cos(root.needle); y: 100 - 80 * sin(root.needle); }
+        }
+        Rectangle {
+            x: 91 * root.unit;
+            y: 91 * root.unit;
+            width: 18 * root.unit;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, #8a9a80 0%, #2b3827 100%);
+        }
+    }
+}
+
+// Five illuminated blocks for a 0-5 rating.
+export component Meter inherits Rectangle {
+    in property <string> label;
+    in property <int> value;
+    in property <color> tint: Steel.green;
+    in property <bool> large;
+    height: root.large ? 52px : 36px;
+    vertical-stretch: 0;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label + " " + root.value + " of 5";
+    Label {
+        x: 0;
+        y: 0;
+        text: root.label;
+        font-size: root.large ? 16px : 13px;
+        accessible-role: AccessibleRole.none;
+    }
+    Label {
+        x: parent.width - self.width;
+        y: 0;
+        font-size: root.large ? 16px : 13px;
+        text: root.value + " / 5";
+        color: Steel.bright;
+        accessible-role: AccessibleRole.none;
+    }
+    for block in 5: Rectangle {
+        property <length> pitch: (root.width + 3px) / 5;
+        x: block * self.pitch;
+        y: root.large ? 25px : 19px;
+        width: self.pitch - 3px;
+        height: root.large ? 20px : 14px;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: #050805;
+        background: block < root.value ? root.tint : #1b2717;
+    }
+}
+
+export component PushButton inherits Rectangle {
+    in property <string> text;
+    in property <string> keys;
+    in property <bool> primary;
+    in property <length> text-size: 15px;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: root.keys;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: scope;
+    min-width: caption.preferred-width + (root.keys == "" ? 0px : hint.preferred-width + 8px) + 26px;
+    height: 32px;
+    border-radius: 5px;
+    background: #050805;
+    border-width: scope.has-focus ? 2px : 0px;
+    border-color: Steel.bright;
+    drop-shadow-blur: scope.has-focus ? 10px : 0px;
+    drop-shadow-color: Steel.amber;
+
+    Rectangle {
+        x: 3px;
+        y: touch.pressed ? 4px : 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: 3px;
+        background: root.primary
+            ? @linear-gradient(180deg, #ffe0a3 0%, #e7b65f 45%, #a8792c 100%)
+            : touch.has-hover ? @linear-gradient(180deg, #64795a 0%, #3a4b34 50%, #293625 100%)
+            : @linear-gradient(180deg, #50634a 0%, #2f3e2a 50%, #212d1e 100%);
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        caption := Label {
+            text: root.text;
+            font-size: root.text-size;
+            vertical-alignment: center;
+            overflow: clip;
+            color: root.primary ? #17170d : Steel.bright;
+            accessible-role: AccessibleRole.none;
+        }
+        if root.keys != "": Label {
+            text: root.keys;
+            vertical-alignment: center;
+            overflow: clip;
+            letter-spacing: 0px;
+            color: root.primary ? #3a2a08 : Steel.muted;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    hint := Label {
+        visible: false;
+        width: 0px;
+        text: root.keys;
+        letter-spacing: 0px;
+        accessible-role: AccessibleRole.none;
+    }
+    touch := TouchArea {
+        clicked => {
+            scope.focus();
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// A 0-5 rotary selector. Arrow keys, digits, wheel or a click on the dial set it.
+export component Knob inherits Rectangle {
+    in property <string> label;
+    in property <string> meaning;
+    in property <color> tint: Steel.green;
+    in property <length> size: 62px;
+    in-out property <int> value;
+    callback picked(value: int);
+    callback focused();
+    out property <bool> has-focus <=> scope.has-focus;
+    forward-focus: scope;
+    min-height: root.size + 38px;
+
+    accessible-role: AccessibleRole.slider;
+    accessible-label: root.label;
+    accessible-value: root.value + " - " + root.meaning;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 5;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.set(root.value + 1); }
+    accessible-action-decrement => { root.set(root.value - 1); }
+
+    function set(value: int) {
+        root.picked(clamp(value, 0, 5));
+    }
+    property <float> shown: root.value;
+    animate shown { duration: 120ms; }
+    property <angle> pointer: (root.shown * 54 - 135) * 1deg;
+
+    border-radius: 5px;
+    border-width: 2px;
+    border-color: scope.has-focus ? Steel.bright : transparent;
+    background: scope.has-focus ? #2c3d25 : transparent;
+
+    dial := Rectangle {
+        y: 4px;
+        width: root.size;
+        height: root.size;
+        Path {
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: Steel.muted;
+            stroke-width: 2px;
+            commands: "M 23.8 76.2 L 19.6 80.4 M 13.5 44.2 L 7.5 43.3 M 33.2 17.0 L 30.5 11.7 M 66.8 17.0 L 69.5 11.7 M 86.5 44.2 L 92.5 43.3 M 76.2 76.2 L 80.4 80.4";
+        }
+        for lit in 6: Rectangle {
+            property <angle> at: (lit * 54 - 135) * 1deg;
+            x: root.size * (0.5 + 0.46 * sin(self.at)) - self.width / 2;
+            y: root.size * (0.5 - 0.46 * cos(self.at)) - self.height / 2;
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: lit <= root.value && root.value > 0 ? root.tint : #3a4b34;
+        }
+        cap := Rectangle {
+            width: root.size * 0.64;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: #050805;
+            background: @linear-gradient(160deg, #7d8f72 0%, #3a4b34 45%, #1b2717 100%);
+            drop-shadow-blur: 6px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: #000000a0;
+        }
+        Path {
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: Steel.bright;
+            stroke-width: 4px;
+            stroke-line-cap: round;
+            MoveTo { x: 50 + 8 * sin(root.pointer); y: 50 - 8 * cos(root.pointer); }
+            LineTo { x: 50 + 27 * sin(root.pointer); y: 50 - 27 * cos(root.pointer); }
+        }
+        Label {
+            y: parent.height - self.height + 3px;
+            text: root.value;
+            font-size: root.size > 100px ? 24px : 18px;
+            letter-spacing: 0px;
+            color: root.value > 0 ? root.tint : Steel.muted;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    Label {
+        y: root.size + 5px;
+        width: 100%;
+        height: 34px;
+        text: root.label;
+        font-size: root.size > 100px ? 18px : 14px;
+        letter-spacing: 0px;
+        color: scope.has-focus ? Steel.bright : Steel.muted;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        line-height-factor: 0.95;
+        accessible-role: AccessibleRole.none;
+    }
+    TouchArea {
+        clicked => {
+            scope.focus();
+            root.set(round((atan2((self.mouse-x - root.width / 2) / 1px, (dial.y + dial.height / 2 - self.mouse-y) / 1px) / 1deg + 135) / 54));
+        }
+        scroll-event(event) => {
+            root.set(root.value + (event.delta-y > 0 ? 1 : -1));
+            accept
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        focus-gained => { root.focused(); }
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt) {
+                return reject;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.set(root.value + 1);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.set(root.value - 1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.set(0);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.set(5);
+                return accept;
+            }
+            if (event.text >= "0" && event.text <= "5") {
+                root.set(event.text.to-float());
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// Terminal-style text entry.
+export component Entry inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> large;
+    in-out property <string> value <=> input.text;
+    callback edited();
+    forward-focus: input;
+    height: root.large ? 64px : 48px;
+    vertical-stretch: 0;
+
+    accessible-role: AccessibleRole.text-input;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-placeholder-text: root.placeholder;
+    accessible-action-set-value(text) => {
+        root.value = text;
+        root.edited();
+    }
+
+    Label {
+        x: 0;
+        y: 0;
+        width: 100%;
+        text: root.label;
+        font-size: root.large ? 16px : 13px;
+        letter-spacing: 0.5px;
+        color: input.has-focus ? Steel.bright : Steel.muted;
+        accessible-role: AccessibleRole.none;
+    }
+    Rectangle {
+        y: root.large ? 24px : 18px;
+        height: parent.height - self.y;
+        border-radius: 3px;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Steel.bright : #3c4f36;
+        background: Steel.well;
+        drop-shadow-blur: input.has-focus ? 8px : 0px;
+        drop-shadow-color: Steel.amber;
+        view := Rectangle {
+            x: 8px;
+            width: parent.width - 16px;
+            clip: true;
+            if input.text == "": Label {
+                x: 0;
+                text: root.placeholder;
+                letter-spacing: 0px;
+                font-size: root.large ? 19px : 15px;
+                color: #8aa27c;
+                accessible-role: AccessibleRole.none;
+            }
+            input := TextInput {
+                property <length> scroll;
+                x: min(0px, max(parent.width - self.width - 2px, self.scroll));
+                width: max(parent.width - 2px, self.preferred-width);
+                height: 100%;
+                vertical-alignment: center;
+                font-family: Steel.label;
+                font-size: root.large ? 22px : 17px;
+                font-weight: 500;
+                color: Steel.amber;
+                selection-background-color: Steel.amber;
+                selection-foreground-color: #17170d;
+                accessible-role: AccessibleRole.none;
+                edited => { root.edited(); }
+                cursor-position-changed(cursor) => {
+                    if (cursor.x + self.scroll < 0px) {
+                        self.scroll = -cursor.x;
+                    } else if (cursor.x + self.scroll > view.width - 4px) {
+                        self.scroll = view.width - 4px - cursor.x;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Arrow inherits Rectangle {
+    in property <bool> forward;
+    in property <bool> active;
+    callback clicked();
+    width: 30px;
+    Path {
+        width: 10px;
+        height: 12px;
+        viewbox-width: 10;
+        viewbox-height: 12;
+        fill: root.active ? Steel.amber : #45573e;
+        commands: root.forward ? "M 0 0 L 10 6 L 0 12 Z" : "M 10 0 L 0 6 L 10 12 Z";
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// Steps through named positions with the arrow keys or the two arrows.
+export component Selector inherits Rectangle {
+    in property <string> label;
+    in property <[string]> options;
+    in property <bool> large;
+    in-out property <int> value;
+    callback picked(value: int);
+    height: root.large ? 64px : 48px;
+    vertical-stretch: 0;
+    forward-focus: scope;
+
+    accessible-role: AccessibleRole.spinbox;
+    accessible-label: root.label;
+    accessible-value: root.options[root.value];
+    accessible-action-increment => { root.set(root.value + 1); }
+    accessible-action-decrement => { root.set(root.value - 1); }
+    function set(value: int) {
+        root.picked(clamp(value, 0, root.options.length - 1));
+    }
+
+    Label {
+        x: 0;
+        y: 0;
+        text: root.label;
+        font-size: root.large ? 16px : 13px;
+        letter-spacing: 0.5px;
+        color: scope.has-focus ? Steel.bright : Steel.muted;
+        accessible-role: AccessibleRole.none;
+    }
+    Rectangle {
+        y: root.large ? 24px : 18px;
+        height: parent.height - self.y;
+        border-radius: 3px;
+        border-width: scope.has-focus ? 2px : 1px;
+        border-color: scope.has-focus ? Steel.bright : #3c4f36;
+        background: @linear-gradient(180deg, #070b07 0%, #1a2416 50%, #070b07 100%);
+        drop-shadow-blur: scope.has-focus ? 8px : 0px;
+        drop-shadow-color: Steel.amber;
+        HorizontalLayout {
+            Arrow {
+                active: root.value > 0;
+                clicked => { scope.focus(); root.set(root.value - 1); }
+            }
+            Label {
+                text: root.options[root.value];
+                horizontal-stretch: 1;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                letter-spacing: 0px;
+                font-size: root.large ? 20px : 16px;
+                color: Steel.amber;
+                accessible-role: AccessibleRole.none;
+            }
+            Arrow {
+                forward: true;
+                active: root.value < root.options.length - 1;
+                clicked => { scope.focus(); root.set(root.value + 1); }
+            }
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt) {
+                return reject;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.set(root.value + 1);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.set(root.value - 1);
+                return accept;
+            }
+            reject
+        }
+    }
+}

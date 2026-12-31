@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Purchase Priority (Slint trial)
+Comment=Trial build, needs PPA_DATA_FILE
+Exec=ppa-slint-trial
+Icon=io.github.dlogan99.PurchasePriority.SlintTrial
+Terminal=false
+Categories=Office;

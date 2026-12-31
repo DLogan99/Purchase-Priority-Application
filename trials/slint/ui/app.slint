@@ -1,0 +1,76 @@
+// The window. It chooses a style and a page, and holds the shortcuts that work everywhere.
+import { App, Draft, Item, Page, Style, Verdict } from "register.slint";
+import { ReactorRegister } from "reactor/register.slint";
+import { ReactorAdd } from "reactor/add.slint";
+import { ReactorAbout } from "reactor/about.slint";
+import { DecoRegister } from "deco/register.slint";
+import { DecoAdd } from "deco/add.slint";
+import { DecoAbout } from "deco/about.slint";
+
+export { App, Draft, Item, Page, Style, Verdict }
+
+export component AppWindow inherits Window {
+    title: "Purchase Priority: Slint trial";
+    icon: @image-url("../../../packaging/ppa.svg");
+    background: #0b100b;
+    preferred-width: 1060px;
+    preferred-height: 540px;
+    min-width: 1060px;
+    min-height: 540px;
+
+    // Unhandled keys bubble up to this scope from whichever control has focus.
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+
+        KeyBinding {
+            keys: @keys(Control + N);
+            activated => {
+                if (App.page != Page.add) {
+                    App.open-add();
+                }
+            }
+        }
+        KeyBinding {
+            keys: @keys(Control + R);
+            activated => { App.reload(); }
+        }
+        KeyBinding {
+            keys: @keys(Control + T);
+            activated => { App.switch-style(); }
+        }
+        KeyBinding {
+            keys: @keys(Control + S);
+            activated => {
+                if (App.page == Page.add) {
+                    Draft.submit();
+                }
+            }
+        }
+        KeyBinding {
+            keys: @keys(F1);
+            activated => {
+                if (App.page == Page.register) {
+                    App.page = Page.about;
+                }
+            }
+        }
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => {
+                if (App.page == Page.add) {
+                    Draft.cancel();
+                } else {
+                    App.page = Page.register;
+                }
+            }
+        }
+
+        if App.style == Style.reactor && App.page == Page.register: ReactorRegister { }
+        if App.style == Style.reactor && App.page == Page.add: ReactorAdd { }
+        if App.style == Style.reactor && App.page == Page.about: ReactorAbout { }
+        if App.style == Style.deco && App.page == Page.register: DecoRegister { }
+        if App.style == Style.deco && App.page == Page.add: DecoAdd { }
+        if App.style == Style.deco && App.page == Page.about: DecoAbout { }
+    }
+}
