@@ -122,6 +122,7 @@ extern "C" {
     pub fn gtk_notebook_new() -> Widget;
     pub fn gtk_notebook_append_page(notebook: Widget, child: Widget, tab_label: Widget) -> c_int;
     pub fn gtk_combo_box_text_new() -> Widget;
+    pub fn gtk_combo_box_text_remove_all(combo: Widget);
     pub fn gtk_combo_box_text_append_text(combo: Widget, text: *const c_char);
     pub fn gtk_combo_box_set_active(combo: Widget, index: c_int);
     pub fn gtk_combo_box_get_active(combo: Widget) -> c_int;

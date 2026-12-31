@@ -21,7 +21,7 @@ To add an application-menu and taskbar entry, open **Settings → Appearance →
 
 Choose **Add** or press **Ctrl+N** to enter a purchase. Select a row and choose **Edit** or press **Ctrl+E** to change it. **Remove** deletes the selected item after confirmation.
 
-Settings include the layout, color scheme, optional USD budget, score weights, and reference date. The reference date follows the local date by default. You can set a fixed date for comparison.
+Settings include the layout, color scheme (Art Deco layouts have their own), optional USD budget, score weights, and reference date. The reference date follows the local date by default. You can set a fixed date for comparison.
 
 Changes to purchases and settings save automatically. On launch, the app restores the saved register. If a save fails, the app reports the failure and keeps the changes in memory. Choose **Save** or press **Ctrl+S** to retry. Restoring a CSV backup validates it first, asks before replacing the current register, then saves the restored data automatically.
 
@@ -75,7 +75,7 @@ Local snapshots use format **V8**. The app accepts V1–V7 and migrates older da
 - V2 added a reference date. V1–V3 scalar ratings load into the **Other** necessity and want categories.
 - V3 added revision tracking and the follow-today setting.
 - V4 added category ratings.
-- V5 added appearance style and color scheme.
+- V5 added appearance style and color scheme. Older builds cannot open a register or CSV saved with an Art Deco style; switch to another style and let it save first.
 - V6 added product URLs.
 - V7 added owned-item impact and unit-price comparison data.
 - V8 added the price comparison rating.

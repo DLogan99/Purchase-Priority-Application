@@ -1,0 +1,6 @@
+.ppa-deco-pier {
+  min-width: 24px;
+  border: 1px solid @ACCENT@;
+  background-image: repeating-linear-gradient(to right, @ACCENT@ 0px, @ACCENT@ 2px, @PANEL@ 2px, @PANEL@ 6px);
+}
+.ppa-deco-frame { border: 4px double @ACCENT@; padding: 4px; }

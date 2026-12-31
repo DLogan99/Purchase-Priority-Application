@@ -329,6 +329,40 @@ unsafe fn choice(values: &[&str], selected: u8) -> Widget {
     gtk_combo_box_set_active(w, selected as i32);
     w
 }
+// The scheme picker lists only the schemes of the style shown in the other picker.
+struct SchemePicker {
+    combo: Widget,
+    style: UiStyle,
+}
+
+impl SchemePicker {
+    unsafe fn selected(&self) -> Option<ColorScheme> {
+        let index = gtk_combo_box_get_active(self.combo) as usize;
+        self.style.schemes().get(index).copied()
+    }
+
+    unsafe fn show(&mut self, style: UiStyle, current: ColorScheme) {
+        self.style = style;
+        gtk_combo_box_text_remove_all(self.combo);
+        let keep = style.scheme_or_default(current);
+        for (index, scheme) in style.schemes().iter().enumerate() {
+            gtk_combo_box_text_append_text(self.combo, cs(scheme.label()).as_ptr());
+            if *scheme == keep {
+                gtk_combo_box_set_active(self.combo, index as i32);
+            }
+        }
+    }
+}
+
+unsafe extern "C" fn style_changed(combo: Widget, data: Ptr) {
+    let picker = &mut *data.cast::<SchemePicker>();
+    let index = gtk_combo_box_get_active(combo) as usize;
+    if let Some(&style) = UiStyle::ALL.get(index) {
+        let current = picker.selected().unwrap_or(style.schemes()[0]);
+        picker.show(style, current);
+    }
+}
+
 fn money(cents: u64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
@@ -906,23 +940,32 @@ unsafe fn settings(app: *mut App) {
     let appearance_page = grid();
     gtk_container_set_border_width(appearance_page, 12);
     let style_names: Vec<_> = UiStyle::ALL.iter().map(|v| v.label()).collect();
-    let scheme_names: Vec<_> = ColorScheme::ALL.iter().map(|v| v.label()).collect();
     let style_index = UiStyle::ALL
         .iter()
         .position(|v| *v == state.appearance.style)
         .unwrap_or(0);
-    let scheme_index = ColorScheme::ALL
-        .iter()
-        .position(|v| *v == state.appearance.scheme)
-        .unwrap_or(0);
     let ui_style = choice(&style_names, style_index as u8);
-    let scheme = choice(&scheme_names, scheme_index as u8);
+    let mut scheme_picker = SchemePicker {
+        combo: gtk_combo_box_text_new(),
+        style: state.appearance.style,
+    };
+    scheme_picker.show(state.appearance.style, state.appearance.scheme);
+    // The dialog is destroyed before the picker goes out of scope.
+    let scheme_picker = std::ptr::addr_of_mut!(scheme_picker);
     field(appearance_page, 0, "Interface style", ui_style);
-    field(appearance_page, 1, "Color scheme", scheme);
+    field(appearance_page, 1, "Color scheme", (*scheme_picker).combo);
+    g_signal_connect_data(
+        ui_style,
+        cs("changed").as_ptr(),
+        style_changed as *const c_void,
+        scheme_picker.cast(),
+        None,
+        0,
+    );
     gtk_grid_attach(
         appearance_page,
         styled_label(
-            "Styles change the layout. Color schemes apply to every style.",
+            "Styles change the layout. Art Deco styles have their own color schemes.",
             "ppa-hint",
         ),
         0,
@@ -1021,9 +1064,8 @@ unsafe fn settings(app: *mut App) {
                 .get(gtk_combo_box_get_active(ui_style) as usize)
                 .copied()
                 .ok_or("Choose an interface style.")?;
-            let scheme = ColorScheme::ALL
-                .get(gtk_combo_box_get_active(scheme) as usize)
-                .copied()
+            let scheme = (*scheme_picker)
+                .selected()
                 .ok_or("Choose a color scheme.")?;
             Ok((budget, weights, follow, date, Appearance { style, scheme }))
         })();
@@ -1822,7 +1864,10 @@ pub(crate) fn verify_gtk_ui() {
                 provider = next;
                 chrome.apply(style);
                 chrome.update(3, Some(1234), "2026-12-19");
-                assert_eq!(chrome.metrics.is_some(), style == UiStyle::Modern);
+                assert_eq!(
+                    chrome.metrics.is_some(),
+                    matches!(style, UiStyle::Modern | UiStyle::ArtDecoMedallions)
+                );
                 assert_eq!(chrome.style, style);
                 assert_ne!(gtk_widget_get_visible(chrome.shell), 0);
             }

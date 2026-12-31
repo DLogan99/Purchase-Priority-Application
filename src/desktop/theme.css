@@ -53,6 +53,7 @@ button:focus, entry:focus, combobox:focus, treeview.view:focus {
   outline-width: 2px;
   outline-offset: -2px;
 }
+button.primary-action:focus { outline-color: @ON_ACCENT@; }
 notebook header { background-color: @PANEL@; }
 notebook tab { color: @TEXT@; }
 notebook tab:checked { color: @HEADING@; background-color: @SECTION@; }
