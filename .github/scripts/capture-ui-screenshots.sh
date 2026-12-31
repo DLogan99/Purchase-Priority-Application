@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # Usage: capture-ui-screenshots.sh
-# Each capture re-runs this script as: <style> <width> <height> <display>
+# Each capture re-runs this script as: <name> <style> <scheme> <width> <height> <display>
 set -euo pipefail
 
 binary="target/x86_64-unknown-linux-gnu/release/ppa-desktop"
 out="dist/ui-review"
 
 capture() {
-  local style=$1 width=$2 height=$3
-  local name="$style-${width}x$height"
+  local name=$1 style=$2 scheme=$3 width=$4 height=$5
   local data="$tmpdir/$name.ppa" image="$out/$name.png"
   xserver="" app="" wid=""
-  export DISPLAY=":$4"
+  export DISPLAY=":$6"
 
   stop() {
     for pid in "$app" "$xserver"; do
@@ -34,14 +33,14 @@ budget	25000
 as_of	2026-12-31
 revision	0
 follow_today	false
-appearance	${style}	phosphor
+appearance	${style}	${scheme}
 purchase	1	Transit%20Pass	5,0,0,0,0,0	0,0,0,0,0,0	0	true	2026-12-20	14	1	8500	-	-	-	-	-	-	-
 purchase	2	Desk%20Lamp	0,0,0,0,0,0	0,4,0,0,0,0	0	true	2026-12-25	30	0	6400	-	-	-	-	-	-	-
 purchase	3	Notebook	0,0,0,0,0,0	4,0,0,0,0,0	0	true	2026-12-26	5	0	1200	-	-	-	-	-	-	-
 STATE
 
   # The lock file check stops us from borrowing someone else's display.
-  [[ ! -e "/tmp/.X$4-lock" ]] || die "display $DISPLAY is already in use"
+  [[ ! -e "/tmp/.X$6-lock" ]] || die "display $DISPLAY is already in use"
   # -noreset: otherwise the server resets when the readiness probe, its only
   # client, disconnects, and the application can connect mid-reset.
   Xvfb "$DISPLAY" -screen 0 "${width}x${height}x24" -nolisten tcp -noreset >"$tmpdir/$name.log" 2>&1 &
@@ -91,9 +90,22 @@ export tmpdir
 trap 'rm -rf "$tmpdir"' EXIT
 
 display=100
-for style in reactor modern minimal art-deco-lobby art-deco-medallions; do
-  for size in "1600 1000" "1060 540"; do
-    echo "$style $size $display"
-    display=$((display + 1))
+queue() {
+  echo "$1 $2 $3 $4 $5 $display"
+  display=$((display + 1))
+}
+jobs="$tmpdir/jobs"
+{
+  for style in reactor modern minimal art-deco-lobby art-deco-medallions; do
+    scheme=phosphor
+    [[ "$style" != art-deco-* ]] || scheme=deco-noir
+    queue "$style-1600x1000" "$style" "$scheme" 1600 1000
+    queue "$style-1060x540" "$style" "$scheme" 1060 540
   done
-done | NO_AT_BRIDGE=1 xargs -n 4 -P 4 timeout -k 5s 60s bash "$0"
+  for style in art-deco-lobby art-deco-medallions; do
+    for scheme in deco-emerald deco-sapphire deco-burgundy deco-ivory; do
+      queue "$style-$scheme-1060x540" "$style" "$scheme" 1060 540
+    done
+  done
+} >"$jobs"
+NO_AT_BRIDGE=1 xargs -n 6 -P 4 timeout -k 5s 60s bash "$0" <"$jobs"

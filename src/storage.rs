@@ -1,6 +1,9 @@
 //! Versioned local snapshots. Loading validates the entire snapshot before returning it.
 
-use crate::{comparison::OwnedImpact, preferences::Appearance};
+use crate::{
+    comparison::OwnedImpact,
+    preferences::{Appearance, UiStyle},
+};
 
 mod csv;
 pub use csv::{export as export_csv, import as import_csv};
@@ -410,9 +413,11 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
         if row.len() != 3 || row[0] != "appearance" {
             return Err("invalid appearance row".into());
         }
+        let style: UiStyle = row[1].parse()?;
         Appearance {
-            style: row[1].parse()?,
-            scheme: row[2].parse()?,
+            style,
+            // A scheme from the other style family falls back to the default.
+            scheme: style.scheme_or_default(row[2].parse()?),
         }
     } else {
         Appearance::default()
@@ -642,7 +647,7 @@ pub fn save(path: &Path, state: &SavedState) -> Result<u64, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::preferences::{ColorScheme, UiStyle};
+    use crate::preferences::ColorScheme;
 
     const PURCHASE: &str = "purchase\t1\tBoots\t5\t2\t4\tfalse\t2026-12-01\t10\t2\t12000\n";
 

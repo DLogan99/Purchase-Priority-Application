@@ -9,3 +9,29 @@ scrollbar slider { border-radius: 0; }
 .ppa-deco-bar-short { min-width: 120px; }
 .ppa-deco-bar-mid { min-width: 240px; }
 .ppa-deco-bar-long { min-width: 360px; }
+/* Replace desktop-theme defaults so every Deco scheme, including Ivory, reads well. */
+entry selection, textview text selection { color: @ON_ACCENT@; background-color: @ACCENT@; }
+/* GTK draws tree grid lines with these border colors. */
+treeview.view { border-left-color: @HEADER@; border-top-color: @HEADER@; }
+treeview.view:selected:focus { outline-color: @ON_ACCENT@; }
+scrollbar, scrolledwindow junction { border-color: @BORDER@; background-color: @BG@; }
+check {
+  color: @ON_ACCENT@;
+  background-image: none;
+  background-color: @INPUT@;
+  border-color: @BORDER@;
+  box-shadow: none;
+  -gtk-icon-shadow: none;
+}
+check:checked { background-color: @ACCENT@; border-color: @ACCENT@; }
+notebook, notebook stack { background-color: @BG@; }
+notebook, notebook header { border-color: @BORDER@; }
+notebook tab:hover { box-shadow: inset 0 -3px @BORDER@; }
+notebook tab:checked { box-shadow: inset 0 -3px @ACCENT@; }
+headerbar, actionbar, placessidebar, placessidebar list, filechooser {
+  color: @TEXT@;
+  background-image: none;
+  background-color: @PANEL@;
+}
+/* Inset the ring so accent shows around it; at the edge it blends into dark grounds. */
+button.primary-action:focus { outline-offset: -5px; }

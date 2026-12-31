@@ -14,7 +14,12 @@ The settings panel controls the budget, scoring weights, reference date and desk
 
 ## Color schemes
 
-Phosphor, Amber and Ice are independent of layout. All themes are bundled for offline use and retain visible keyboard focus and selection. The GTK check exercises all fifteen combinations and keyboard shortcuts.
+Schemes depend on the style family, giving nineteen combinations:
+
+- Reactor, Modern and Minimal: Phosphor (default), Amber and Ice.
+- Both Art Deco styles: Gilded Noir (default), Emerald, Sapphire, Burgundy and Ivory, which is light.
+
+A saved scheme from the other family loads as the style's default. All themes are bundled for offline use and retain visible keyboard focus and selection. The GTK check loads every style with every scheme and checks keyboard shortcuts.
 
 ## Storage
 
