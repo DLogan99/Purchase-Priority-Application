@@ -1,6 +1,6 @@
 import { AboutSlint, Palette } from "std-widgets.slint";
 import { App, Page } from "../register.slint";
-import { Steel, Label, Plate, PushButton } from "parts.slint";
+import { Steel, Spoken, Plate, PushButton } from "parts.slint";
 
 export component ReactorAbout inherits Rectangle {
     background: @linear-gradient(180deg, #141c14 0%, Steel.room 60%);
@@ -13,13 +13,13 @@ export component ReactorAbout inherits Rectangle {
             padding: 34px;
             padding-top: 44px;
             spacing: 14px;
-            Label {
+            Spoken {
                 text: "PURCHASE PRIORITY: SLINT TRIAL";
                 font-size: 24px;
                 color: Steel.bright;
                 horizontal-alignment: center;
             }
-            Label {
+            Spoken {
                 text: "A trial build. It opens only the file named in PPA_DATA_FILE.\nFonts: Barlow Condensed, DSEG7, Limelight and Josefin Sans, under the SIL Open Font License.";
                 font-size: 16px;
                 letter-spacing: 0px;

@@ -1,7 +1,7 @@
 // Art Deco Add form: a programme in four acts, one shown at a time, with ratings set in rows
 // of lozenges.
 import { App, Draft, Verdict } from "../register.slint";
-import { Gilt, Words, Stepped, Lozenges, Sunburst, ArrowButton, Pilaster } from "parts.slint";
+import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, ArrowButton, Pilaster } from "parts.slint";
 
 component ActTab inherits Rectangle {
     in property <string> numeral;
@@ -58,7 +58,6 @@ component ActTab inherits Rectangle {
             font-weight: 700;
             overflow: clip;
             color: root.current ? #15120b : Gilt.cream;
-            accessible-role: AccessibleRole.none;
         }
     }
     touch := TouchArea { clicked => { root.chosen(); } }
@@ -101,7 +100,6 @@ component Inscription inherits Rectangle {
         font-size: root.large ? 18px : 14px;
         horizontal-alignment: center;
         color: input.has-focus ? Gilt.pale : Gilt.soft;
-        accessible-role: AccessibleRole.none;
     }
     Rectangle {
         y: root.large ? 28px : 21px;
@@ -116,14 +114,14 @@ component Inscription inherits Rectangle {
             x: 8px;
             width: parent.width - 16px;
             clip: true;
-            if input.text == "": Words {
+            // Hidden while typing, since the centred cursor would cut through it.
+            if input.text == "" && !input.has-focus: Words {
                 width: 100%;
                 text: root.placeholder;
                 font-size: root.large ? 20px : 15px;
                 font-weight: 400;
                 horizontal-alignment: center;
                 color: Gilt.soft;
-                accessible-role: AccessibleRole.none;
             }
             input := TextInput {
                 property <length> scroll;
@@ -181,7 +179,8 @@ component RatingRow inherits Rectangle {
 
     accessible-role: AccessibleRole.slider;
     accessible-label: root.label;
-    accessible-value: root.value + " - " + root.meaning;
+    accessible-value: root.value;
+    accessible-description: root.meaning;
     accessible-value-minimum: 0;
     accessible-value-maximum: 5;
     accessible-value-step: 1;
@@ -203,7 +202,6 @@ component RatingRow inherits Rectangle {
         font-size: root.large ? 21px : 16px;
         horizontal-alignment: right;
         color: Gilt.cream;
-        accessible-role: AccessibleRole.none;
     }
     gems := Lozenges {
         value: root.value;
@@ -216,7 +214,6 @@ component RatingRow inherits Rectangle {
         font-size: root.large ? 19px : 14px;
         font-weight: 400;
         color: root.value > 0 ? Gilt.pale : Gilt.soft;
-        accessible-role: AccessibleRole.none;
     }
     TouchArea {
         clicked => {
@@ -280,7 +277,6 @@ component Choices inherits Rectangle {
         font-size: root.large ? 18px : 14px;
         horizontal-alignment: center;
         color: scope.has-focus ? Gilt.pale : Gilt.soft;
-        accessible-role: AccessibleRole.none;
     }
     frame := Rectangle {
         y: root.large ? 28px : 20px;
@@ -306,7 +302,6 @@ component Choices inherits Rectangle {
                 font-size: root.large ? 18px : 14px;
                 horizontal-alignment: center;
                 color: i == root.value ? #15120b : Gilt.text;
-                accessible-role: AccessibleRole.none;
             }
             TouchArea {
                 clicked => {
@@ -376,6 +371,7 @@ export component DecoAdd inherits Rectangle {
             padding-right: self.padding-left;
             spacing: 4px;
             accessible-role: AccessibleRole.tab-list;
+            accessible-label: "Form sections";
             for tab[i] in [
                 { numeral: "I", title: "Item" },
                 { numeral: "II", title: "Necessity" },
@@ -461,7 +457,7 @@ export component DecoAdd inherits Rectangle {
                 if root.act == 1: VerticalLayout {
                     vertical-stretch: 1;
                     alignment: space-around;
-                    Words {
+                    Spoken {
                         text: "Disruption left after using alternatives. The highest rating counts.";
                         font-size: root.large ? 20px : 15px;
                         horizontal-alignment: center;
@@ -486,7 +482,7 @@ export component DecoAdd inherits Rectangle {
                 if root.act == 2: VerticalLayout {
                     vertical-stretch: 1;
                     alignment: space-around;
-                    Words {
+                    Spoken {
                         text: "Satisfaction the item would bring. The highest rating counts.";
                         font-size: root.large ? 20px : 15px;
                         horizontal-alignment: center;
@@ -562,7 +558,7 @@ export component DecoAdd inherits Rectangle {
                         height: 1px;
                         background: Gilt.gold;
                     }
-                    outcome := Words {
+                    outcome := Spoken {
                         width: 100%;
                         text: verdict.summary;
                         horizontal-alignment: center;

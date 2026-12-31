@@ -1,7 +1,7 @@
 // Reactor Add form: a commissioning desk. Everything is on one panel, with rotary selectors
 // for the ratings and a live gauge showing the score the entries would produce.
 import { App, Draft } from "../register.slint";
-import { Steel, Label, Plate, Lamp, Readout, Gauge, Meter, Knob, Entry, Selector, PushButton } from "parts.slint";
+import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, Knob, Entry, Selector, PushButton } from "parts.slint";
 
 component KnobBank inherits Plate {
     in property <[string]> names;
@@ -50,7 +50,6 @@ component KnobBank inherits Plate {
             text: root.active < 0
                 ? root.intro
                 : root.names[root.active] + " " + root.values[root.active] + ": " + root.texts[root.active][root.values[root.active]];
-            accessible-role: AccessibleRole.none;
         }
     }
 }
@@ -95,7 +94,6 @@ component Toggle inherits Rectangle {
         letter-spacing: 0px;
         font-size: 15px;
         color: root.on ? Steel.green : Steel.muted;
-        accessible-role: AccessibleRole.none;
     }
     TouchArea {
         clicked => {
@@ -130,7 +128,7 @@ export component ReactorAdd inherits Rectangle {
         HorizontalLayout {
             height: root.large ? 46px : 34px;
             spacing: 8px;
-            Label {
+            Spoken {
                 horizontal-stretch: 1;
                 text: "ADD ITEM";
                 font-size: root.large ? 28px : 20px;
@@ -138,7 +136,7 @@ export component ReactorAdd inherits Rectangle {
                 color: Steel.bright;
                 vertical-alignment: center;
             }
-            Label {
+            Spoken {
                 text: "TAB MOVES   ARROWS OR 0-5 TURN A DIAL";
                 vertical-alignment: center;
             }
@@ -278,7 +276,6 @@ export component ReactorAdd inherits Rectangle {
                             vertical-alignment: center;
                             font-size: root.large ? 22px : 17px;
                             color: Steel.lamp(Draft.verdict);
-                            accessible-role: AccessibleRole.none;
                         }
                     }
                     Selector {
@@ -333,7 +330,7 @@ export component ReactorAdd inherits Rectangle {
             border-radius: 3px;
             border-width: 1px;
             border-color: Draft.error == "" ? #2a3826 : Steel.red;
-            Label {
+            Spoken {
                 x: 10px;
                 width: parent.width - 20px;
                 text: Draft.error == "" ? "Projected before budget. Saving adds the item to the register." : Draft.error;

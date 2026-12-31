@@ -29,13 +29,21 @@ export global Steel {
     }
 }
 
+// Lettering that screen readers skip, because the control around it carries the label.
 export component Label inherits Text {
+    accessible-role: AccessibleRole.none;
     font-family: Steel.label;
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 1px;
     color: Steel.muted;
     overflow: elide;
+}
+
+// Lettering that screen readers read.
+export component Spoken inherits Label {
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
 }
 
 // A bolted steel plate with an engraved title.
@@ -58,7 +66,7 @@ export component Plate inherits Rectangle {
             background: #131b13;
         }
     }
-    if root.title != "": Label {
+    if root.title != "": Spoken {
         x: 20px;
         y: 4px;
         width: parent.width - 40px;
@@ -154,7 +162,6 @@ export component Gauge inherits Rectangle {
             text: mark;
             font-size: max(12px, 11 * root.unit);
             letter-spacing: 0px;
-            accessible-role: AccessibleRole.none;
         }
         Label {
             y: 62 * root.unit;
@@ -162,7 +169,6 @@ export component Gauge inherits Rectangle {
             text: root.caption;
             horizontal-alignment: center;
             font-size: max(12px, 10 * root.unit);
-            accessible-role: AccessibleRole.none;
         }
         Line {
             stroke: #ff9a6b;
@@ -197,7 +203,6 @@ export component Meter inherits Rectangle {
         y: 0;
         text: root.label;
         font-size: root.large ? 16px : 13px;
-        accessible-role: AccessibleRole.none;
     }
     Label {
         x: parent.width - self.width;
@@ -205,7 +210,6 @@ export component Meter inherits Rectangle {
         font-size: root.large ? 16px : 13px;
         text: root.value + " / 5";
         color: Steel.bright;
-        accessible-role: AccessibleRole.none;
     }
     for block in 5: Rectangle {
         property <length> pitch: (root.width + 3px) / 5;
@@ -260,7 +264,6 @@ export component PushButton inherits Rectangle {
             vertical-alignment: center;
             overflow: clip;
             color: root.primary ? #17170d : Steel.bright;
-            accessible-role: AccessibleRole.none;
         }
         if root.keys != "": Label {
             text: root.keys;
@@ -268,7 +271,6 @@ export component PushButton inherits Rectangle {
             overflow: clip;
             letter-spacing: 0px;
             color: root.primary ? #3a2a08 : Steel.muted;
-            accessible-role: AccessibleRole.none;
         }
     }
     hint := Label {
@@ -276,7 +278,6 @@ export component PushButton inherits Rectangle {
         width: 0px;
         text: root.keys;
         letter-spacing: 0px;
-        accessible-role: AccessibleRole.none;
     }
     touch := TouchArea {
         clicked => {
@@ -311,7 +312,8 @@ export component Knob inherits Rectangle {
 
     accessible-role: AccessibleRole.slider;
     accessible-label: root.label;
-    accessible-value: root.value + " - " + root.meaning;
+    accessible-value: root.value;
+    accessible-description: root.meaning;
     accessible-value-minimum: 0;
     accessible-value-maximum: 5;
     accessible-value-step: 1;
@@ -376,7 +378,6 @@ export component Knob inherits Rectangle {
             font-size: root.size > 100px ? 24px : 18px;
             letter-spacing: 0px;
             color: root.value > 0 ? root.tint : Steel.muted;
-            accessible-role: AccessibleRole.none;
         }
     }
     Label {
@@ -390,7 +391,6 @@ export component Knob inherits Rectangle {
         horizontal-alignment: center;
         wrap: word-wrap;
         line-height-factor: 0.95;
-        accessible-role: AccessibleRole.none;
     }
     TouchArea {
         clicked => {
@@ -462,7 +462,6 @@ export component Entry inherits Rectangle {
         font-size: root.large ? 16px : 13px;
         letter-spacing: 0.5px;
         color: input.has-focus ? Steel.bright : Steel.muted;
-        accessible-role: AccessibleRole.none;
     }
     Rectangle {
         y: root.large ? 24px : 18px;
@@ -483,7 +482,6 @@ export component Entry inherits Rectangle {
                 letter-spacing: 0px;
                 font-size: root.large ? 19px : 15px;
                 color: #8aa27c;
-                accessible-role: AccessibleRole.none;
             }
             input := TextInput {
                 property <length> scroll;
@@ -539,8 +537,9 @@ export component Selector inherits Rectangle {
     forward-focus: scope;
 
     accessible-role: AccessibleRole.spinbox;
-    accessible-label: root.label;
-    accessible-value: root.options[root.value];
+    accessible-label: root.label + ": " + root.options[root.value];
+    accessible-value: root.value;
+    accessible-value-maximum: root.options.length - 1;
     accessible-action-increment => { root.set(root.value + 1); }
     accessible-action-decrement => { root.set(root.value - 1); }
     function set(value: int) {
@@ -554,7 +553,6 @@ export component Selector inherits Rectangle {
         font-size: root.large ? 16px : 13px;
         letter-spacing: 0.5px;
         color: scope.has-focus ? Steel.bright : Steel.muted;
-        accessible-role: AccessibleRole.none;
     }
     Rectangle {
         y: root.large ? 24px : 18px;
@@ -578,7 +576,6 @@ export component Selector inherits Rectangle {
                 letter-spacing: 0px;
                 font-size: root.large ? 20px : 16px;
                 color: Steel.amber;
-                accessible-role: AccessibleRole.none;
             }
             Arrow {
                 forward: true;

@@ -19,12 +19,20 @@ export global Gilt {
     out property <string> body: "Josefin Sans";
 }
 
+// Lettering that screen readers skip, because the control around it carries the label.
 export component Words inherits Text {
+    accessible-role: AccessibleRole.none;
     font-family: Gilt.body;
     font-size: 15px;
     font-weight: 600;
     color: Gilt.text;
     overflow: elide;
+}
+
+// Lettering that screen readers read.
+export component Spoken inherits Words {
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
 }
 
 // A panel with ziggurat corners.
@@ -180,7 +188,6 @@ export component ArrowButton inherits Rectangle {
             overflow: clip;
             vertical-alignment: center;
             color: !root.enabled ? #8d8166 : root.primary ? #15120b : Gilt.cream;
-            accessible-role: AccessibleRole.none;
         }
         if root.keys != "": Words {
             text: root.keys;
@@ -188,7 +195,6 @@ export component ArrowButton inherits Rectangle {
             overflow: clip;
             vertical-alignment: center;
             color: root.primary ? #3a2d10 : Gilt.soft;
-            accessible-role: AccessibleRole.none;
         }
     }
     touch := TouchArea {

@@ -1,6 +1,6 @@
 import { AboutSlint, Palette } from "std-widgets.slint";
 import { App, Page } from "../register.slint";
-import { Gilt, Words, Stepped, Sunburst, ArrowButton } from "parts.slint";
+import { Gilt, Spoken, Stepped, Sunburst, ArrowButton } from "parts.slint";
 
 export component DecoAbout inherits Rectangle {
     init => { Palette.color-scheme = ColorScheme.dark; }
@@ -28,7 +28,7 @@ export component DecoAbout inherits Rectangle {
                 color: Gilt.pale;
                 horizontal-alignment: center;
             }
-            Words {
+            Spoken {
                 text: "A trial build made with Slint. It opens only the file named in PPA_DATA_FILE.\nFonts: Barlow Condensed, DSEG7, Limelight and Josefin Sans, under the SIL Open Font License.";
                 font-size: 16px;
                 wrap: word-wrap;

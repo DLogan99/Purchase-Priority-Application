@@ -1,7 +1,7 @@
 // Art Deco register: a symmetrical theatre hall. The featured item stands centre stage under a
 // fan, with the other purchases as mirrored plaques in two wings, in rank order left to right.
 import { App, Item, Page, Verdict } from "../register.slint";
-import { Gilt, Words, Stepped, Lozenges, Sunburst, Crown, ArrowButton, Pilaster } from "parts.slint";
+import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, Crown, ArrowButton, Pilaster } from "parts.slint";
 
 component Plaque inherits Rectangle {
     in property <Item> item;
@@ -70,14 +70,12 @@ component Plaque inherits Rectangle {
             font-weight: 700;
             color: Gilt.cream;
             horizontal-alignment: root.mirrored ? right : left;
-            accessible-role: AccessibleRole.none;
         }
         Words {
             text: root.item.recommendation + "  ·  " + root.item.price;
             font-size: root.large ? 18px : 14px;
             color: root.gem;
             horizontal-alignment: root.mirrored ? right : left;
-            accessible-role: AccessibleRole.none;
         }
     }
     touch := TouchArea { clicked => { root.picked(); } }
@@ -97,14 +95,12 @@ component Fact inherits VerticalLayout {
         font-size: root.large ? 15px : 13px;
         color: Gilt.soft;
         horizontal-alignment: center;
-        accessible-role: AccessibleRole.none;
     }
     Words {
         text: root.value;
         font-size: root.large ? 20px : 15px;
         color: Gilt.cream;
         horizontal-alignment: center;
-        accessible-role: AccessibleRole.none;
     }
 }
 
@@ -160,7 +156,6 @@ export component DecoRegister inherits Rectangle {
                     font-size: root.large ? 18px : 14px;
                     color: Gilt.soft;
                     horizontal-alignment: side == 0 ? left : right;
-                    accessible-role: AccessibleRole.none;
                 }
                 Text {
                     text: !App.has-budget ? "Not set" : "$" + (side == 0 ? App.budget : App.remaining);
@@ -390,7 +385,7 @@ export component DecoRegister inherits Rectangle {
                             LineTo { x: 14; y: ribbon.h / 2; }
                             Close { }
                         }
-                        Words {
+                        Spoken {
                             width: parent.width - 44px;
                             text: root.current.recommendation + "  ·  " + root.current.budget;
                             font-size: root.large ? 21px : 15px;
@@ -421,12 +416,11 @@ export component DecoRegister inherits Rectangle {
                                 horizontal-stretch: 1;
                                 font-size: root.large ? 20px : 15px;
                                 vertical-alignment: center;
-                                accessible-role: AccessibleRole.none;
                             }
                             Lozenges { value: row.value; size: root.large ? 26px : 17px; }
                         }
                     }
-                    Words {
+                    Spoken {
                         text: root.current.reason;
                         font-size: root.large ? 18px : 13px;
                         color: Gilt.soft;
@@ -436,7 +430,7 @@ export component DecoRegister inherits Rectangle {
                         vertical-stretch: 1;
                     }
                 }
-                if root.count == 0: Words {
+                if root.count == 0: Spoken {
                     width: parent.width - 60px;
                     text: "No purchases yet.\nPress Ctrl+N to add your first purchase.";
                     font-size: 20px;
@@ -451,7 +445,7 @@ export component DecoRegister inherits Rectangle {
         HorizontalLayout {
             height: root.large ? 42px : 34px;
             spacing: 10px;
-            Words {
+            Spoken {
                 horizontal-stretch: 1;
                 preferred-width: 1px;
                 text: App.message;
@@ -472,7 +466,6 @@ export component DecoRegister inherits Rectangle {
                 font-size: root.large ? 17px : 14px;
                 horizontal-alignment: right;
                 vertical-alignment: center;
-                accessible-role: AccessibleRole.none;
             }
         }
     }

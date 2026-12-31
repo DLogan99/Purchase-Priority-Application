@@ -1,6 +1,6 @@
 // Reactor register: a control console. Each purchase is a rod in a bank, raised by its score.
 import { App, Item, Page } from "../register.slint";
-import { Steel, Label, Plate, Lamp, Readout, Gauge, Meter, PushButton } from "parts.slint";
+import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, PushButton } from "parts.slint";
 
 component Annunciator inherits Rectangle {
     in property <string> text;
@@ -30,7 +30,6 @@ component Annunciator inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
             font-size: root.height > 44px ? 16px : 13px;
-            accessible-role: AccessibleRole.none;
         }
         Label {
             text: root.count;
@@ -38,7 +37,6 @@ component Annunciator inherits Rectangle {
             vertical-alignment: center;
             font-size: root.height > 44px ? 24px : 18px;
             letter-spacing: 0px;
-            accessible-role: AccessibleRole.none;
         }
     }
 }
@@ -75,7 +73,6 @@ component Rod inherits Rectangle {
                 color: Steel.bright;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
-                accessible-role: AccessibleRole.none;
             }
             VerticalLayout {
                 alignment: center;
@@ -138,7 +135,6 @@ component Rod inherits Rectangle {
             max-lines: 2;
             horizontal-alignment: center;
             vertical-alignment: center;
-            accessible-role: AccessibleRole.none;
         }
         Rectangle {
             height: root.large ? 26px : 20px;
@@ -150,7 +146,6 @@ component Rod inherits Rectangle {
                 font-size: root.large ? 16px : 13px;
                 color: #0b100b;
                 horizontal-alignment: center;
-                accessible-role: AccessibleRole.none;
             }
         }
         Label {
@@ -159,7 +154,6 @@ component Rod inherits Rectangle {
             letter-spacing: 0px;
             color: Steel.amber;
             horizontal-alignment: center;
-            accessible-role: AccessibleRole.none;
         }
     }
     touch := TouchArea {
@@ -169,12 +163,16 @@ component Rod inherits Rectangle {
 
 // Every purchase as one lamp, in rank order. Click a lamp to select its item.
 component CoreMap inherits Rectangle {
-    property <length> cell: App.items.length <= floor(self.width / 27px) * floor((self.height - 22px) / 27px) ? 27px : 13px;
+    // The largest lamps that let the whole register fit.
+    pure function fits(size: length) -> bool {
+        App.items.length <= floor(self.width / size) * floor((self.height - 22px) / size)
+    }
+    property <length> cell: root.fits(27px) ? 27px : root.fits(19px) ? 19px : 13px;
     property <int> columns: max(1, floor(self.width / self.cell));
     property <int> rows: max(1, floor((self.height - 22px) / self.cell));
     // A register too long for the map is shown one map-full at a time.
     property <int> start: floor(App.selected / (self.columns * self.rows)) * self.columns * self.rows;
-    Label {
+    Spoken {
         x: 0;
         y: 0;
         text: "CORE MAP";
@@ -222,7 +220,6 @@ component EmptyRod inherits Rectangle {
         y: parent.height - 30px;
         text: "EMPTY";
         color: #62765a;
-        accessible-role: AccessibleRole.none;
     }
 }
 
@@ -250,13 +247,13 @@ export component ReactorRegister inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                Label {
+                Spoken {
                     text: "PURCHASE PRIORITY REACTOR";
                     font-size: root.large ? 28px : 20px;
                     letter-spacing: 2px;
                     color: Steel.bright;
                 }
-                if root.large: Label {
+                if root.large: Spoken {
                     text: "STATUS AS OF " + App.as-of;
                 }
             }
@@ -326,7 +323,7 @@ export component ReactorRegister inherits Rectangle {
                         spacing: 2px;
                         accessible-role: AccessibleRole.text;
                         accessible-label: row.label + " " + row.value;
-                        Label { text: row.label; accessible-role: AccessibleRole.none; }
+                        Label { text: row.label; }
                         Readout {
                             value: row.value;
                             ghost: "888888.88";
@@ -482,7 +479,7 @@ export component ReactorRegister inherits Rectangle {
                     background: #0b100b;
                     border-width: 1px;
                     border-color: Steel.amber;
-                    Label {
+                    Spoken {
                         text: "NO ITEMS YET\nPress Ctrl+N to add the first one";
                         horizontal-alignment: center;
                         font-size: 17px;
@@ -499,7 +496,7 @@ export component ReactorRegister inherits Rectangle {
                     padding: root.large ? 18px : 12px;
                     padding-top: 26px;
                     spacing: root.large ? 16px : 7px;
-                    Label {
+                    Spoken {
                         text: root.current.name;
                         font-size: root.large ? 28px : 19px;
                         letter-spacing: 0px;
@@ -515,12 +512,12 @@ export component ReactorRegister inherits Rectangle {
                         }
                         VerticalLayout {
                             horizontal-stretch: 1;
-                            Label {
+                            Spoken {
                                 text: root.current.recommendation.to-uppercase();
                                 font-size: root.large ? 22px : 17px;
                                 color: Steel.lamp(root.current.verdict);
                             }
-                            Label {
+                            Spoken {
                                 text: root.current.budget;
                                 font-size: root.large ? 17px : 14px;
                                 letter-spacing: 0px;
@@ -543,20 +540,19 @@ export component ReactorRegister inherits Rectangle {
                         vertical-stretch: 0;
                         accessible-role: AccessibleRole.text;
                         accessible-label: row.label + " " + row.value;
-                        Label { text: row.label; horizontal-stretch: 1; font-size: root.large ? 17px : 14px; accessible-role: AccessibleRole.none; }
+                        Label { text: row.label; horizontal-stretch: 1; font-size: root.large ? 17px : 14px; }
                         Label {
                             text: row.value;
                             color: Steel.bright;
                             letter-spacing: 0px;
                             font-size: root.large ? 20px : 16px;
-                            accessible-role: AccessibleRole.none;
                         }
                     }
                     Rectangle {
                         height: 1px;
                         background: Steel.edge;
                     }
-                    Label {
+                    Spoken {
                         text: root.current.reason;
                         vertical-stretch: 1;
                         wrap: word-wrap;
@@ -577,7 +573,7 @@ export component ReactorRegister inherits Rectangle {
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
-                Label {
+                Spoken {
                     text: App.message;
                     color: App.failed ? Steel.red : Steel.green;
                     letter-spacing: 0px;
@@ -589,7 +585,6 @@ export component ReactorRegister inherits Rectangle {
                 Label {
                     text: "ARROWS SELECT   PGUP/PGDN JUMP   " + (root.count == 0 ? 0 : App.selected + 1) + " OF " + root.count;
                     vertical-alignment: center;
-                    accessible-role: AccessibleRole.none;
                 }
             }
         }
