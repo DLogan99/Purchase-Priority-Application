@@ -1,4 +1,4 @@
-use super::{Metrics, *};
+use super::*;
 
 pub unsafe fn build(s: &Shared) -> (Widget, Metrics) {
     gtk_label_set_line_wrap(s.summary, 0);

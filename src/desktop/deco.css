@@ -3,6 +3,7 @@ window, dialog, .background { font-family: "DejaVu Serif", serif; }
 .ppa-toolbar { background-color: transparent; border: none; border-radius: 0; padding: 0; }
 button, entry, combobox button { border-radius: 0; }
 scrollbar slider { border-radius: 0; }
+.ppa-section { padding: 5px 7px; }
 .ppa-deco-title { color: @HEADING@; font-size: 21px; font-weight: bold; letter-spacing: 6px; }
 .ppa-deco-bar { background-color: @ACCENT@; min-height: 3px; }
 .ppa-deco-bar-short { min-width: 120px; }

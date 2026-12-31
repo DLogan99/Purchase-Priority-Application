@@ -33,7 +33,7 @@ weights	50	30	20
 budget	25000
 as_of	2026-12-31
 revision	0
-follow_today	true
+follow_today	false
 appearance	${style}	phosphor
 purchase	1	Transit%20Pass	5,0,0,0,0,0	0,0,0,0,0,0	0	true	2026-12-20	14	1	8500	-	-	-	-	-	-	-
 purchase	2	Desk%20Lamp	0,0,0,0,0,0	0,4,0,0,0,0	0	true	2026-12-25	30	0	6400	-	-	-	-	-	-	-
