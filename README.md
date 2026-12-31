@@ -84,7 +84,7 @@ Snapshots are validated before use and written through a temporary file and rena
 
 ## Sorting
 
-Click a column header to make it the primary sort key. Click it again to reverse its direction. Click another header to add it as a lower-priority key, or promote an existing secondary key to primary. The arrow shows ascending or descending order, and the number shows each key's priority. Sorting changes the displayed rows only; budget allocation remains in ranking order.
+Click a column header to make it the primary sort key. Existing sort keys remain as lower-priority tie-breakers. Click the primary header again to reverse its direction. Clicking an existing secondary key promotes it to primary while retaining its direction. The arrow shows ascending or descending order, and the number shows each key's priority. Sorting changes the displayed rows only; budget allocation remains in ranking order.
 
 The columns are **ID**, **Item**, **Recommendation**, **Added**, **Cost**, **Needed**, **N**, **U**, **W**, **Score**, and **Budget**. Empty values sort consistently with the selected direction.
 
