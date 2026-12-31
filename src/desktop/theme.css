@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 /* Color roles are substituted from the selected local palette. */
 window, dialog, .background {
   background-color: @BG@;
