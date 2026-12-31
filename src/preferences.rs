@@ -8,16 +8,26 @@ pub enum UiStyle {
     Reactor,
     Modern,
     Minimal,
+    ArtDecoLobby,
+    ArtDecoMedallions,
 }
 
 impl UiStyle {
-    pub const ALL: [Self; 3] = [Self::Reactor, Self::Modern, Self::Minimal];
+    pub const ALL: [Self; 5] = [
+        Self::Reactor,
+        Self::Modern,
+        Self::Minimal,
+        Self::ArtDecoLobby,
+        Self::ArtDecoMedallions,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Reactor => "reactor",
             Self::Modern => "modern",
             Self::Minimal => "minimal",
+            Self::ArtDecoLobby => "art-deco-lobby",
+            Self::ArtDecoMedallions => "art-deco-medallions",
         }
     }
 
@@ -26,6 +36,8 @@ impl UiStyle {
             Self::Reactor => "Reactor",
             Self::Modern => "Modern",
             Self::Minimal => "Minimal",
+            Self::ArtDecoLobby => "Art Deco: Grand Lobby",
+            Self::ArtDecoMedallions => "Art Deco: Medallions",
         }
     }
 }

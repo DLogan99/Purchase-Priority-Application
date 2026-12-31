@@ -75,7 +75,7 @@ Local snapshots use format **V8**. The app accepts V1–V7 and migrates older da
 - V2 added a reference date. V1–V3 scalar ratings load into the **Other** necessity and want categories.
 - V3 added revision tracking and the follow-today setting.
 - V4 added category ratings.
-- V5 added appearance style and color scheme.
+- V5 added appearance style and color scheme. Older builds cannot open a register or CSV saved with an Art Deco style; switch to another style and let it save first.
 - V6 added product URLs.
 - V7 added owned-item impact and unit-price comparison data.
 - V8 added the price comparison rating.

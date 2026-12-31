@@ -78,6 +78,13 @@ pub fn stylesheet(appearance: Appearance) -> String {
         UiStyle::Reactor => include_str!("reactor.css"),
         UiStyle::Modern => include_str!("modern.css"),
         UiStyle::Minimal => include_str!("minimal.css"),
+        UiStyle::ArtDecoLobby => concat!(include_str!("deco.css"), include_str!("deco-lobby.css")),
+        UiStyle::ArtDecoMedallions => {
+            concat!(
+                include_str!("deco.css"),
+                include_str!("deco-medallions.css")
+            )
+        }
     });
     for (key, value) in [
         ("BG", p.bg),

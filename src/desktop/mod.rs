@@ -1822,7 +1822,10 @@ pub(crate) fn verify_gtk_ui() {
                 provider = next;
                 chrome.apply(style);
                 chrome.update(3, Some(1234), "2026-12-19");
-                assert_eq!(chrome.metrics.is_some(), style == UiStyle::Modern);
+                assert_eq!(
+                    chrome.metrics.is_some(),
+                    matches!(style, UiStyle::Modern | UiStyle::ArtDecoMedallions)
+                );
                 assert_eq!(chrome.style, style);
                 assert_ne!(gtk_widget_get_visible(chrome.shell), 0);
             }

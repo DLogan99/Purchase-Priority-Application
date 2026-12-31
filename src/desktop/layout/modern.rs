@@ -1,6 +1,6 @@
-use super::*;
+use super::{Metrics, *};
 
-pub unsafe fn build(s: &Shared) -> (Widget, [Widget; 3]) {
+pub unsafe fn build(s: &Shared) -> (Widget, Metrics) {
     gtk_label_set_line_wrap(s.summary, 0);
     gtk_label_set_max_width_chars(s.summary, -1);
     let shell = gtk_box_new(1, 12);
@@ -22,11 +22,11 @@ pub unsafe fn build(s: &Shared) -> (Widget, [Widget; 3]) {
         gtk_box_pack_start(panel, value, 0, 0, 0);
         value
     };
-    let metrics = [
-        card("Items"),
-        card("Available budget"),
-        card("Reference date"),
-    ];
+    let metrics = Metrics {
+        items: card("Items"),
+        budget: card("Available budget"),
+        reference: Some(card("Reference date")),
+    };
     let workspace = gtk_box_new(1, 8);
     style(workspace, "ppa-card");
     gtk_box_pack_start(shell, workspace, 1, 1, 0);

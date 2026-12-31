@@ -1,18 +1,32 @@
 #!/usr/bin/env bash
+# Usage: capture-ui-screenshots.sh
+# Each capture re-runs this script as: <style> <width> <height> <display>
 set -euo pipefail
 
 binary="target/x86_64-unknown-linux-gnu/release/ppa-desktop"
 out="dist/ui-review"
-mkdir -p "$out"
-tmpdir="$(mktemp -d)"
-cleanup() {
-  rm -rf "$tmpdir"
-}
-trap cleanup EXIT
 
-for style in reactor modern minimal; do
-  data="$tmpdir/$style.ppa"
-  image="$out/${style}-1600x1000.png"
+capture() {
+  local style=$1 width=$2 height=$3
+  local name="$style-${width}x$height"
+  local data="$tmpdir/$name.ppa" image="$out/$name.png"
+  xserver="" app="" wid=""
+  export DISPLAY=":$4"
+
+  stop() {
+    for pid in "$app" "$xserver"; do
+      [[ -n "$pid" ]] || continue
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    done
+  }
+  trap stop EXIT
+  die() {
+    echo "$name: $1" >&2
+    cat "$tmpdir/$name.log" >&2 || true
+    exit 1
+  }
+
   cat > "$data" <<STATE
 PPA	8
 weights	50	30	20
@@ -26,9 +40,53 @@ purchase	2	Desk%20Lamp	0,0,0,0,0,0	0,4,0,0,0,0	0	true	2026-12-25	30	0	6400	-	-	-
 purchase	3	Notebook	0,0,0,0,0,0	4,0,0,0,0,0	0	true	2026-12-26	5	0	1200	-	-	-	-	-	-	-
 STATE
 
-  PPA_DATA_FILE="$data" timeout 8s xvfb-run -a -s '-screen 0 1600x1000x24' \
-    bash -c 'set -e; "$1" & app=$!; cleanup() { kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true; }; trap cleanup EXIT; sleep 3; import -window root "$2"' \
-    _ "$binary" "$image"
-  test -s "$image"
-  test "$(identify -format '%wx%h' "$image")" = "1600x1000"
-done
+  # The lock file check stops us from borrowing someone else's display.
+  [[ ! -e "/tmp/.X$4-lock" ]] || die "display $DISPLAY is already in use"
+  Xvfb "$DISPLAY" -screen 0 "${width}x${height}x24" -nolisten tcp >"$tmpdir/$name.log" 2>&1 &
+  xserver=$!
+  for _ in {1..100}; do
+    xdotool getmouselocation >/dev/null 2>&1 && break
+    sleep 0.1
+  done
+  kill -0 "$xserver" 2>/dev/null || die "Xvfb exited"
+
+  PPA_DATA_FILE="$data" "$binary" >>"$tmpdir/$name.log" 2>&1 &
+  app=$!
+  for _ in {1..100}; do
+    kill -0 "$app" 2>/dev/null || die "application exited early"
+    wid=$(xdotool search --onlyvisible --name '^Purchase Priority Register$' 2>/dev/null | head -n 1) || true
+    [[ -n "$wid" ]] && break
+    sleep 0.1
+  done
+  [[ -n "$wid" ]] || die "no application window appeared"
+
+  # There is no window manager, so place and size the window directly.
+  xdotool windowmove "$wid" 0 0 windowsize "$wid" "$width" "$height"
+  sleep 1
+  kill -0 "$app" 2>/dev/null || die "application exited early"
+  local geometry expected="0 0 $width $height"
+  geometry=$(xdotool getwindowgeometry --shell "$wid" |
+    awk -F= '{v[$1]=$2} END {print v["X"], v["Y"], v["WIDTH"], v["HEIGHT"]}')
+  [[ "$geometry" == "$expected" ]] || die "window geometry is '$geometry', expected '$expected'"
+
+  import -window root "$image"
+  [[ "$(identify -format '%wx%h' "$image")" == "${width}x$height" ]] || die "wrong image size"
+}
+
+if (($#)); then
+  capture "$@"
+  exit
+fi
+
+mkdir -p "$out"
+tmpdir="$(mktemp -d)"
+export tmpdir
+trap 'rm -rf "$tmpdir"' EXIT
+
+display=100
+for style in reactor modern minimal art-deco-lobby art-deco-medallions; do
+  for size in "1600 1000" "1060 540"; do
+    echo "$style $size $display"
+    display=$((display + 1))
+  done
+done | NO_AT_BRIDGE=1 xargs -n 4 -P 4 timeout -k 5s 60s bash "$0"

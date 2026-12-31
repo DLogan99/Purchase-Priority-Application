@@ -1,0 +1,7 @@
+.ppa-deco-badge {
+  background-color: @PANEL@;
+  border: 4px double @ACCENT@;
+  border-radius: 40px;
+  padding: 8px 26px;
+}
+.ppa-deco-value { color: @HEADING@; font-size: 18px; font-weight: bold; }
