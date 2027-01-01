@@ -262,13 +262,17 @@ differing() {
 }
 changed() { (($(differing "$1") > 20000)); }
 same() { (($(differing "$1") < 2000)); }
-# Each style has a large area close to a colour that the other style does not use.
+# Each style has a large area close to a colour of its own. Some of the other style's schemes have a
+# colour close to it too, so the other style's colour must also cover little of the screen.
+area() {
+  convert "$tmpdir/now.png" -fuzz 2% -fill '#FF00FF' -opaque "$1" -depth 8 -format %c histogram:info:- |
+    awk '/#FF00FF/ {n += $1} END {print n + 0}'
+}
 drawn() {
-  local colour=$reactor_colour
-  [[ "$style" == reactor ]] || colour=$deco_colour
+  local colour=$reactor_colour other=$deco_colour
+  [[ "$style" == reactor ]] || { colour=$deco_colour other=$reactor_colour; }
   snapshot now
-  (($(convert "$tmpdir/now.png" -fuzz 2% -fill '#FF00FF' -opaque "$colour" -depth 8 -format %c histogram:info:- |
-    awk '/#FF00FF/ {n += $1} END {print n + 0}') > 30000))
+  (($(area "$colour") > 30000 && $(area "$other") < 10000))
 }
 reactor_colour='#141D13' deco_colour='#112A22'
 revision() { awk '$1 == "revision" {print $2}' "$preview"; }
@@ -317,7 +321,7 @@ check_shortcuts() {
   keys ctrl+s
   await "Ctrl+S did not save the edit" saved_since "$before"
   await "Ctrl+S did not close the Edit form" changed form
-  grep -q "revised" "$preview" && (($(purchases) == count + 1)) ||
+  grep -Eq "shortcut-added.*revised|revised.*shortcut-added" "$preview" && (($(purchases) == count + 1)) ||
     die "Ctrl+E did not edit the selected purchase"
 
   # A change from outside, which a save would overwrite unless it was loaded first.
