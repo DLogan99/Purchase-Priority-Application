@@ -138,8 +138,10 @@ fn already_exists() -> std::io::Error {
 
 /// Write `state` to `destination` as a CSV backup; `register` is the data file in use.
 ///
-/// Step 4: after the file dialog, pass `overwrite_confirmed = true` only if the user agreed to
-/// replace an existing file. Show an error under the title "Export failed".
+/// Step 4: pass `overwrite_confirmed = true` only if the user agreed to replace this exact path.
+/// The file dialog's own question counts, so do not ask twice. Until the swap (step 8), also
+/// refuse the released app's register, as `refuse_released` in the preview does. Show an error
+/// under the title "Export failed".
 pub fn export_csv(
     state: &SavedState,
     destination: &Path,

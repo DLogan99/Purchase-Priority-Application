@@ -36,10 +36,12 @@ fn exec_argument(path: &Path) -> Result<String, String> {
     if path.chars().any(char::is_control) {
         return Err("The executable path contains control characters.".into());
     }
+    if path.contains('%') {
+        return Err("The application's path contains \"%\", which launchers cannot use. Rename or move it, then try again.".into());
+    }
     let mut quoted = String::from("\"");
     for c in path.chars() {
         match c {
-            '%' => quoted.push_str("%%"),
             '\\' => quoted.push_str("\\\\\\\\"),
             '"' | '$' | '\u{60}' => {
                 quoted.push_str("\\\\");
@@ -117,6 +119,9 @@ fn write_managed(path: &Path, contents: &str, previous: Option<&str>) -> Result<
 /// Step 4: call this from "Install desktop icon". On success say "Desktop icon installed" /
 /// "Launch Purchase Priority from your application menu. Your desktop may need a moment to
 /// refresh."; show an error under the title "Desktop icon installation failed".
+///
+/// Until the swap (step 8), the preview must not call this: it would replace the released app's
+/// launcher. Show the action as unavailable there.
 pub fn install() -> Result<(), String> {
     let executable = match env::var_os("APPIMAGE").filter(|v| !v.is_empty()) {
         Some(path) => PathBuf::from(path),
