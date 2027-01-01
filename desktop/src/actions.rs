@@ -370,12 +370,15 @@ fn save(window: &AppWindow, desk: &mut Desk, done: &str) -> bool {
             true
         }
         Err(error) => {
-            let notice = if desk.session.dirty() {
-                "Not saved. Your changes are kept: press Ctrl+S to try again."
-            } else {
-                "Not saved. There were no changes to save."
-            };
-            say_failed(window, notice);
+            let advice = desk
+                .session
+                .save_advice()
+                .unwrap_or(if desk.session.dirty() {
+                    "Your changes are kept: press Ctrl+S to try again."
+                } else {
+                    "There were no changes to save."
+                });
+            say_failed(window, &format!("Not saved. {advice}"));
             message(window, "Save failed", &error);
             false
         }

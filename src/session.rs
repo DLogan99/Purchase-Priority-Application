@@ -144,7 +144,11 @@ impl Column {
             Self::Urgency => a.ratings[1].cmp(&b.ratings[1]),
             Self::Want => a.ratings[2].cmp(&b.ratings[2]),
             Self::Score => a.score.cmp(&b.score),
-            Self::Budget => a.budget_text().cmp(&b.budget_text()),
+            // Shortfalls by amount, before everything else.
+            Self::Budget => {
+                let key = |row: &Row| (row.shortfall().unwrap_or(u64::MAX), row.budget_text());
+                key(a).cmp(&key(b))
+            }
         }
     }
 }
@@ -205,6 +209,15 @@ impl Row {
     pub fn needed_text(&self) -> String {
         self.days_until_needed
             .map_or_else(|| "None".into(), |days| format!("{days}d"))
+    }
+
+    fn shortfall(&self) -> Option<u64> {
+        match self.decision {
+            Some(BudgetDecision::DeferredInsufficientFunds {
+                shortfall_cents, ..
+            }) => Some(shortfall_cents),
+            _ => None,
+        }
     }
 
     pub fn budget_text(&self) -> String {
@@ -467,6 +480,19 @@ impl Session {
         self.state.revision = storage::save(&self.path, &self.state)?;
         self.dirty = false;
         Ok(())
+    }
+
+    /// What to do after a failed save if another program changed or deleted the file, because then
+    /// saving again cannot work.
+    pub fn save_advice(&self) -> Option<&'static str> {
+        let missing =
+            fs::symlink_metadata(&self.path).is_err_and(|e| e.kind() == ErrorKind::NotFound);
+        if missing && self.state.revision != 0 {
+            return Some("The register was deleted: use Export CSV, then reopen the app and use Restore CSV.");
+        }
+        storage::load(&self.path)
+            .is_ok_and(|saved| saved.revision != self.state.revision)
+            .then_some("Another program changed the register: use Reload, or Export CSV first to keep your changes.")
     }
 
     /// Go back to the file, dropping unsaved changes. On failure nothing changes.

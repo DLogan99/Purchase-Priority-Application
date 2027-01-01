@@ -9,7 +9,7 @@ mod csv;
 pub use csv::{export as export_csv, import as import_csv};
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -559,14 +559,60 @@ fn temporary_file(path: &Path) -> Result<(PathBuf, File), String> {
     Err("cannot allocate snapshot temporary file".into())
 }
 
-struct SnapshotLock(PathBuf);
+/// Marks a lock file whose owner also held the system lock, which ends with its process.
+const LOCK_MARKER: &str = "system-lock";
+
+/// Dropping this removes the file, and only then releases the system lock.
+struct SnapshotLock {
+    path: PathBuf,
+    _system: Option<File>,
+}
 
 impl Drop for SnapshotLock {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        let _ = fs::remove_file(&self.path);
     }
 }
 
+/// Whether the process that wrote this lock file is gone. Anything unclear counts as running.
+fn is_stale(lock: &str) -> bool {
+    let Some(lock) = lock.strip_suffix('\n') else {
+        return false;
+    };
+    if lock.ends_with(LOCK_MARKER) {
+        // We hold the system lock now, so the process that held it then does not.
+        return true;
+    }
+    // Version 0.1.0-beta.3 and older write only their process ID.
+    lock.parse::<u32>().is_ok_and(|id| id != 0)
+        && Path::new("/proc/self").exists()
+        && matches!(Path::new("/proc").join(lock).try_exists(), Ok(false))
+}
+
+fn read_lock(path: &Path) -> Option<String> {
+    // Never follow a link, or wait for a pipe.
+    if !fs::symlink_metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    let file = File::open(path).ok()?;
+    file.take(64).read_to_string(&mut text).ok()?;
+    Some(text)
+}
+
+/// Remove the lock file of a save that was cut short. Only for the holder of the system lock.
+fn remove_stale_lock(path: &Path) {
+    if let Some(lock) = read_lock(path).filter(|lock| is_stale(lock)) {
+        // An older version may have finished and another started since the first look.
+        if read_lock(path) == Some(lock) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+/// Keep every other process from saving. Versions up to 0.1.0-beta.3 only know the lock file, which
+/// stays behind after a crash. The system lock on the folder does not, so it tells when the file is
+/// stale.
 fn lock_snapshot(path: &Path) -> Result<SnapshotLock, String> {
     let filename = path.file_name().ok_or("snapshot path must name a file")?;
     let parent = path
@@ -577,6 +623,19 @@ fn lock_snapshot(path: &Path) -> Result<SnapshotLock, String> {
     name.push(filename);
     name.push(".lock");
     let lock_path = parent.join(name);
+    let system = match File::open(parent).map(|folder| (folder.try_lock(), folder)) {
+        Ok((Ok(()), folder)) => Some(folder),
+        Ok((Err(TryLockError::WouldBlock), _)) => {
+            return Err("another save is in progress; try again".into());
+        }
+        // Not every file system has these locks. The lock file still works there.
+        _ => None,
+    };
+    let mut text = std::process::id().to_string();
+    if system.is_some() {
+        remove_stale_lock(&lock_path);
+        text = format!("{text} {LOCK_MARKER}");
+    }
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -594,8 +653,14 @@ fn lock_snapshot(path: &Path) -> Result<SnapshotLock, String> {
             format!("cannot create lock {}: {e}", lock_path.display())
         }
     })?;
-    let guard = SnapshotLock(lock_path);
-    writeln!(file, "{}", std::process::id()).map_err(|e| format!("cannot write save lock: {e}"))?;
+    let guard = SnapshotLock {
+        path: lock_path,
+        _system: system,
+    };
+    // Synced, because a power failure could otherwise leave an empty file, which blocks saving.
+    file.write_all(format!("{text}\n").as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|e| format!("cannot write save lock: {e}"))?;
     Ok(guard)
 }
 
@@ -618,7 +683,10 @@ pub fn save(path: &Path, state: &SavedState) -> Result<u64, String> {
             ));
         }
         Ok(_) => load(path)?.revision,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && state.revision == 0 => 0,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err("the local register was deleted; export your items to keep them".into());
+        }
         Err(e) => return Err(format!("cannot inspect {}: {e}", path.display())),
     };
     if state.revision != current_revision {
