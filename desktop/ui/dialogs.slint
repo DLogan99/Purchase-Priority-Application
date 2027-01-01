@@ -1,0 +1,334 @@
+// The dialogs that every style shares, and the parts they are built from. Nothing here belongs to
+// one style: each gives its colours, fonts and shapes in its own look.slint.
+import { App, Ask, Style } from "register.slint";
+import { Look, Palette } from "look.slint";
+import { ReactorLook } from "reactor/look.slint";
+import { DecoLook } from "deco/look.slint";
+
+export global Skin {
+    out property <Look> look: App.style == Style.deco ? DecoLook.look(App.scheme) : ReactorLook.look(App.scheme);
+    out property <Palette> palette: root.look.palette;
+
+    // A title or label as this style writes it.
+    public pure function caption(text: string) -> string {
+        root.look.capitals ? text.to-uppercase() : text
+    }
+}
+
+// Lettering that screen readers skip, because the control around it carries the label.
+export component Letters inherits Text {
+    accessible-role: AccessibleRole.none;
+    accessible-label: "";
+    font-family: Skin.look.font;
+    font-size: Skin.look.font-size;
+    font-weight: 600;
+    color: Skin.palette.text;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Lettering that screen readers read.
+export component Spoken inherits Letters {
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+}
+
+export component SectionTitle inherits VerticalLayout {
+    in property <string> text;
+    vertical-stretch: 0;
+    spacing: 3px;
+    Spoken {
+        text: Skin.caption(root.text);
+        color: Skin.palette.accent;
+        font-weight: 700;
+    }
+    Rectangle {
+        height: 1px;
+        background: Skin.palette.border;
+    }
+}
+
+// An outline with ziggurat corners.
+component Steps inherits Path {
+    in property <float> step: 9;
+    property <float> w: self.width / 1px;
+    property <float> h: self.height / 1px;
+    viewbox-width: root.w;
+    viewbox-height: root.h;
+    fit: ImageFit.fill;
+    MoveTo { x: 2 * root.step; y: 1; }
+    LineTo { x: root.w - 2 * root.step; y: 1; }
+    LineTo { x: root.w - 2 * root.step; y: root.step; }
+    LineTo { x: root.w - root.step; y: root.step; }
+    LineTo { x: root.w - root.step; y: 2 * root.step; }
+    LineTo { x: root.w - 1; y: 2 * root.step; }
+    LineTo { x: root.w - 1; y: root.h - 2 * root.step; }
+    LineTo { x: root.w - root.step; y: root.h - 2 * root.step; }
+    LineTo { x: root.w - root.step; y: root.h - root.step; }
+    LineTo { x: root.w - 2 * root.step; y: root.h - root.step; }
+    LineTo { x: root.w - 2 * root.step; y: root.h - 1; }
+    LineTo { x: 2 * root.step; y: root.h - 1; }
+    LineTo { x: 2 * root.step; y: root.h - root.step; }
+    LineTo { x: root.step; y: root.h - root.step; }
+    LineTo { x: root.step; y: root.h - 2 * root.step; }
+    LineTo { x: 1; y: root.h - 2 * root.step; }
+    LineTo { x: 1; y: 2 * root.step; }
+    LineTo { x: root.step; y: 2 * root.step; }
+    LineTo { x: root.step; y: root.step; }
+    LineTo { x: 2 * root.step; y: root.step; }
+    Close { }
+}
+
+// An outline with a point at each side.
+component Pointed inherits Path {
+    property <float> w: self.width / 1px;
+    property <float> h: self.height / 1px;
+    viewbox-width: root.w;
+    viewbox-height: root.h;
+    fit: ImageFit.fill;
+    MoveTo { x: 12; y: 1.5; }
+    LineTo { x: root.w - 12; y: 1.5; }
+    LineTo { x: root.w - 2; y: root.h / 2; }
+    LineTo { x: root.w - 12; y: root.h - 1.5; }
+    LineTo { x: 12; y: root.h - 1.5; }
+    LineTo { x: 2; y: root.h / 2; }
+    Close { }
+}
+
+// A titled panel in the middle of the window. Everything behind it is dimmed and out of reach of
+// the mouse; each dialog keeps the keyboard to itself.
+export component Board inherits Rectangle {
+    in property <string> title;
+    in property <length> board-width: 480px;
+    background: Skin.palette.bg.with-alpha(78%);
+    TouchArea {
+        scroll-event => { accept }
+    }
+    panel := Rectangle {
+        width: min(root.board-width, root.width - 24px);
+        height: min(content.preferred-height, root.height - 16px);
+        if !Skin.look.stepped: Rectangle {
+            background: @linear-gradient(180deg, Skin.palette.header 0%, Skin.palette.panel 14%, Skin.palette.bg 100%);
+            border-color: Skin.palette.border;
+            border-width: 1px;
+            border-radius: 5px;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #000000c0;
+            for corner in 4: Rectangle {
+                x: corner.mod(2) == 0 ? 7px : parent.width - 14px;
+                y: corner < 2 ? 7px : parent.height - 14px;
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Skin.palette.border;
+                Rectangle {
+                    width: 5px;
+                    height: 1px;
+                    background: Skin.palette.bg;
+                }
+            }
+        }
+        if Skin.look.stepped: Rectangle {
+            Steps {
+                width: 100%;
+                height: 100%;
+                fill: @linear-gradient(180deg, Skin.palette.header 0%, Skin.palette.panel 45%, Skin.palette.bg 100%);
+                stroke: Skin.palette.accent;
+                stroke-width: 2px;
+            }
+            Steps {
+                width: parent.width - 12px;
+                height: parent.height - 12px;
+                stroke: Skin.palette.accent.with-alpha(45%);
+                stroke-width: 1px;
+            }
+        }
+        content := VerticalLayout {
+            padding-left: 30px;
+            padding-right: 30px;
+            padding-top: Skin.look.stepped ? 22px : 14px;
+            padding-bottom: Skin.look.stepped ? 24px : 18px;
+            spacing: 12px;
+            Spoken {
+                text: Skin.caption(root.title);
+                font-family: Skin.look.title-font;
+                // A purchase name can have 120 characters.
+                font-size: Skin.look.title-size * (root.title.character-count > 60 ? 75% : 100%);
+                font-weight: Skin.look.stepped ? 400 : 600;
+                letter-spacing: Skin.look.stepped ? 0px : 2px;
+                color: Skin.palette.heading;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                max-lines: 2;
+                vertical-stretch: 0;
+            }
+            @children
+        }
+    }
+}
+
+// Takes the keyboard focus itself, or shows the focus of the dialog around it.
+export component DialogButton inherits Rectangle {
+    in property <string> text;
+    in property <string> keys;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    in property <bool> takes-focus;
+    in property <bool> focused;
+    callback clicked();
+    property <bool> marked: root.focused || scope.has-focus;
+    property <color> ink: !root.enabled ? Skin.palette.muted.with-alpha(60%)
+        : root.primary ? Skin.palette.on-accent : Skin.palette.heading;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-description: root.keys;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+    forward-focus: scope;
+    height: 34px;
+    min-width: content.preferred-width + 36px;
+
+    if !Skin.look.stepped: Rectangle {
+        border-radius: 5px;
+        background: Skin.palette.bg;
+        border-width: root.marked ? 2px : 0px;
+        border-color: Skin.palette.focus;
+        drop-shadow-blur: root.marked ? 10px : 0px;
+        drop-shadow-color: Skin.palette.accent;
+        Rectangle {
+            x: 3px;
+            y: touch.pressed ? 4px : 3px;
+            width: parent.width - 6px;
+            height: parent.height - 6px;
+            border-radius: 3px;
+            background: root.primary && root.enabled
+                ? @linear-gradient(180deg, Skin.palette.accent.brighter(25%) 0%, Skin.palette.accent 50%, Skin.palette.accent.darker(35%) 100%)
+                : touch.has-hover ? @linear-gradient(180deg, Skin.palette.border 0%, Skin.palette.hover 100%)
+                : root.enabled ? @linear-gradient(180deg, Skin.palette.border.darker(45%) 0%, Skin.palette.control 100%)
+                : @linear-gradient(180deg, Skin.palette.control 0%, Skin.palette.control 100%);
+        }
+    }
+    if Skin.look.stepped: Pointed {
+        width: 100%;
+        height: 100%;
+        fill: root.primary && root.enabled ? Skin.palette.accent
+            : touch.has-hover ? Skin.palette.hover : Skin.palette.control;
+        stroke: root.marked ? Skin.palette.heading : root.enabled ? Skin.palette.accent : Skin.palette.border;
+        stroke-width: root.marked ? 3px : 1px;
+    }
+    content := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        Letters {
+            text: Skin.caption(root.text);
+            overflow: clip;
+            color: root.ink;
+        }
+        if root.keys != "": Letters {
+            text: root.keys;
+            font-size: Skin.look.font-size - 3px;
+            overflow: clip;
+            color: root.primary ? root.ink : Skin.palette.muted;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            // Asking a disabled scope would pass the focus to whatever comes next in the window.
+            if (root.takes-focus) {
+                scope.focus();
+            }
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.takes-focus && root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// Holds the keyboard for a dialog that only has buttons, and moves between them. No key gets out.
+export component ButtonKeys inherits FocusScope {
+    in property <int> count: 1;
+    // How many buttons stand side by side.
+    in property <int> columns: 1;
+    in-out property <int> current: 0;
+    // A question can open on top of this dialog, which then needs the keyboard back.
+    in property <bool> topmost;
+    property <bool> asking: Ask.open;
+    callback chosen(index: int);
+    callback escaped();
+
+    init => { self.focus(); }
+    changed asking => {
+        if (!root.asking && !root.topmost) {
+            self.focus();
+        }
+    }
+    key-pressed(event) => {
+        if (event.text == Key.Return || event.text == Key.Space) {
+            // A key that is still held from before must not choose anything here.
+            if (!event.repeat) {
+                root.chosen(root.current);
+            }
+        } else if (event.text == Key.Escape) {
+            root.escaped();
+        } else if (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) {
+            root.current = (root.current + root.count - 1).mod(root.count);
+        } else if (event.text == Key.Tab) {
+            root.current = (root.current + 1).mod(root.count);
+        } else if (event.text == Key.RightArrow) {
+            root.current = min(root.current + 1, root.count - 1);
+        } else if (event.text == Key.LeftArrow) {
+            root.current = max(root.current - 1, 0);
+        } else if (event.text == Key.DownArrow) {
+            root.current = root.current + root.columns < root.count ? root.current + root.columns : root.current;
+        } else if (event.text == Key.UpArrow) {
+            root.current = root.current >= root.columns ? root.current - root.columns : root.current;
+        }
+        accept
+    }
+}
+
+// A message or a question.
+export component AskDialog inherits Board {
+    title: Ask.title;
+    board-width: 540px;
+    Spoken {
+        text: Ask.text;
+        wrap: word-wrap;
+        max-lines: 14;
+        horizontal-alignment: Skin.look.stepped ? center : left;
+        accessible-live-region: AccessibleLiveness.assertive;
+    }
+    keys := ButtonKeys {
+        topmost: true;
+        current <=> Ask.current;
+        count: Ask.answers.length;
+        columns: Ask.answers.length;
+        height: 40px;
+        chosen(index) => { Ask.answer(index); }
+        escaped => { Ask.answer(0); }
+        HorizontalLayout {
+            padding-top: 6px;
+            spacing: 10px;
+            alignment: Skin.look.stepped ? center : end;
+            for answer[index] in Ask.answers: DialogButton {
+                text: answer;
+                focused: index == keys.current;
+                clicked => { Ask.answer(index); }
+            }
+        }
+    }
+}

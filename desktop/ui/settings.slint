@@ -1,0 +1,343 @@
+// Settings, all in one view.
+import { App, Ask, Prefs } from "register.slint";
+import { Board, DialogButton, Letters, SectionTitle, Skin, Spoken } from "dialogs.slint";
+
+component Field inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    // Can be selected and copied, but not changed.
+    in property <bool> read-only;
+    in-out property <string> value <=> input.text;
+    forward-focus: input;
+    height: 52px;
+    vertical-stretch: 0;
+    accessible-role: AccessibleRole.text-input;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-placeholder-text: root.placeholder;
+    accessible-enabled: root.enabled;
+    accessible-read-only: root.read-only;
+    accessible-action-set-value(text) => {
+        if (root.enabled && !root.read-only) {
+            root.value = text;
+        }
+    }
+    Letters {
+        y: 0;
+        height: 20px;
+        width: 100%;
+        text: root.label;
+        font-size: Skin.look.font-size - 2px;
+        color: input.has-focus ? Skin.palette.heading : Skin.palette.muted;
+    }
+    Rectangle {
+        y: 22px;
+        height: 30px;
+        border-radius: Skin.look.stepped ? 0px : 3px;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Skin.palette.focus : Skin.palette.border;
+        background: root.enabled && !root.read-only ? Skin.palette.input : Skin.palette.panel;
+        view := Rectangle {
+            x: 8px;
+            width: parent.width - 16px;
+            clip: true;
+            if input.text == "": Letters {
+                x: 0;
+                text: root.placeholder;
+                font-weight: 400;
+                color: Skin.palette.muted;
+            }
+            input := TextInput {
+                property <length> scroll;
+                x: min(0px, max(parent.width - self.width - 2px, self.scroll));
+                width: max(parent.width - 2px, self.preferred-width);
+                height: 100%;
+                enabled: root.enabled;
+                read-only: root.read-only;
+                vertical-alignment: center;
+                font-family: Skin.look.font;
+                font-size: Skin.look.font-size;
+                font-weight: 600;
+                color: root.enabled ? Skin.palette.text : Skin.palette.muted;
+                selection-background-color: Skin.palette.accent;
+                selection-foreground-color: Skin.palette.on-accent;
+                accessible-role: AccessibleRole.none;
+                cursor-position-changed(cursor) => {
+                    if (cursor.x + self.scroll < 0px) {
+                        self.scroll = -cursor.x;
+                    } else if (cursor.x + self.scroll > view.width - 4px) {
+                        self.scroll = view.width - 4px - cursor.x;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A round lamp, or a lozenge.
+component Marker inherits Rectangle {
+    in property <bool> on;
+    width: 16px;
+    if !Skin.look.stepped: Rectangle {
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: Skin.palette.border;
+        background: root.on ? Skin.palette.accent : Skin.palette.input;
+        drop-shadow-blur: root.on ? 8px : 0px;
+        drop-shadow-color: Skin.palette.accent;
+    }
+    if Skin.look.stepped: Path {
+        width: 15px;
+        height: 15px;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: "M 10 1 L 19 10 L 10 19 L 1 10 Z";
+        fill: root.on ? Skin.palette.accent : Skin.palette.input;
+        stroke: root.on ? Skin.palette.accent : Skin.palette.border;
+        stroke-width: 1px;
+    }
+}
+
+component Choice inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> marked;
+    callback clicked();
+    height: 27px;
+    border-radius: Skin.look.stepped ? 0px : 3px;
+    border-width: root.marked ? 2px : 0px;
+    border-color: Skin.palette.focus;
+    background: root.marked ? Skin.palette.hover : touch.has-hover ? Skin.palette.control : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        spacing: 9px;
+        Marker { on: root.on; }
+        Letters {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: root.on ? Skin.palette.heading : Skin.palette.muted;
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// One choice from a short list, with every option visible.
+component Choices inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> value;
+    callback picked(value: int);
+    vertical-stretch: 0;
+    forward-focus: scope;
+    accessible-role: AccessibleRole.radio-group;
+    accessible-label: root.label;
+    accessible-item-count: root.options.length;
+    Letters {
+        height: 20px;
+        text: root.label;
+        font-size: Skin.look.font-size - 2px;
+        color: scope.has-focus ? Skin.palette.heading : Skin.palette.muted;
+    }
+    for option[index] in root.options: Choice {
+        text: option;
+        on: index == root.value;
+        marked: self.on && scope.has-focus;
+        clicked => {
+            scope.focus();
+            root.picked(index);
+        }
+        accessible-role: AccessibleRole.radio-button;
+        accessible-label: option;
+        accessible-checkable: true;
+        accessible-checked: self.on;
+        accessible-action-default => { root.picked(index); }
+    }
+    scope := FocusScope {
+        height: 0px;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow || event.text == Key.RightArrow) {
+                root.picked(min(root.value + 1, root.options.length - 1));
+                return accept;
+            }
+            if (event.text == Key.UpArrow || event.text == Key.LeftArrow) {
+                root.picked(max(root.value - 1, 0));
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    callback flipped();
+    height: 27px;
+    vertical-stretch: 0;
+    forward-focus: scope;
+    accessible-role: AccessibleRole.switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flipped(); }
+    Choice {
+        width: 100%;
+        text: root.label;
+        on: root.on;
+        marked: scope.has-focus;
+        clicked => {
+            scope.focus();
+            root.flipped();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.flipped();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+component Hint inherits Spoken {
+    font-size: Skin.look.font-size - 3px;
+    font-weight: 400;
+    color: Skin.palette.muted;
+    wrap: word-wrap;
+    vertical-stretch: 0;
+}
+
+export component SettingsSheet inherits FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    // Back to the form after a message on top of it.
+    property <bool> asking: Ask.open;
+    changed asking => {
+        if (!self.asking) {
+            styles.focus();
+        }
+    }
+    KeyBinding {
+        keys: @keys(Control + S);
+        activated => { Prefs.submit(); }
+    }
+    KeyBinding {
+        keys: @keys(Escape);
+        activated => { Prefs.cancel(); }
+    }
+    Board {
+        title: "Settings";
+        board-width: 980px;
+        // Tab goes round inside the dialog: these two send it back from either end.
+        FocusScope {
+            height: 0px;
+            focus-on-click: false;
+            focus-gained => { apply.focus(); }
+        }
+        HorizontalLayout {
+            spacing: 28px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                min-width: 1px;
+                alignment: start;
+                spacing: 8px;
+                SectionTitle { text: "Appearance"; }
+                styles := Choices {
+                    label: "Interface style";
+                    options: Prefs.style-names;
+                    value: Prefs.style;
+                    picked(value) => {
+                        // Picking the same style again keeps its colour scheme.
+                        if (value != Prefs.style) {
+                            Prefs.style = value;
+                            Prefs.style-picked();
+                        }
+                    }
+                    init => { self.focus(); }
+                }
+                Choices {
+                    label: "Color scheme";
+                    options: Prefs.scheme-names;
+                    value: Prefs.scheme;
+                    picked(value) => { Prefs.scheme = value; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                min-width: 1px;
+                alignment: start;
+                spacing: 8px;
+                SectionTitle { text: "Scoring"; }
+                Field { label: "Necessity weight"; value <=> Prefs.necessity; }
+                Field { label: "Urgency weight"; value <=> Prefs.urgency; }
+                Field { label: "Want weight"; value <=> Prefs.want; }
+                Hint { text: "Weights are nonnegative whole numbers. At least one must be positive."; }
+                Rectangle { height: 4px; }
+                SectionTitle { text: "Desktop"; }
+                DialogButton {
+                    text: "Install desktop icon";
+                    enabled: false;
+                }
+                Hint { text: "Not available in the preview. It would replace the icon of the released application."; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                min-width: 1px;
+                alignment: start;
+                spacing: 8px;
+                SectionTitle { text: "Budget and date"; }
+                Field { label: "Budget USD"; placeholder: "Blank for no budget"; value <=> Prefs.budget; }
+                Toggle {
+                    label: "Use today's date";
+                    on: Prefs.follow-today;
+                    flipped => { Prefs.follow-today = !Prefs.follow-today; }
+                }
+                Field {
+                    label: "Reference date YYYY-MM-DD";
+                    enabled: !Prefs.follow-today;
+                    value <=> Prefs.date;
+                }
+                Field { label: "Data file"; read-only: true; value: Prefs.path; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Spoken {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                text: Prefs.error == "" ? "Applied settings are saved automatically." : Prefs.error;
+                color: Prefs.error == "" ? Skin.palette.muted : Skin.palette.danger;
+                wrap: word-wrap;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+            DialogButton {
+                takes-focus: true;
+                text: "Cancel";
+                keys: "Esc";
+                clicked => { Prefs.cancel(); }
+            }
+            apply := DialogButton {
+                takes-focus: true;
+                primary: true;
+                text: "Apply";
+                keys: "Ctrl+S";
+                clicked => { Prefs.submit(); }
+            }
+        }
+        FocusScope {
+            height: 0px;
+            focus-on-click: false;
+            focus-gained => { styles.focus(); }
+        }
+    }
+}

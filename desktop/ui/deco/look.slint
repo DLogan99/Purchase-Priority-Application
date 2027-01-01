@@ -1,0 +1,112 @@
+// How the shared dialogs look in Art Deco. The colours are those of the released application.
+import { Scheme } from "../register.slint";
+import { Look, Palette } from "../look.slint";
+
+export global DecoLook {
+    pure function palette(scheme: Scheme) -> Palette {
+        if scheme == Scheme.deco-emerald {
+            return {
+                bg: #0c1f19,
+                panel: #112a22,
+                section: #15332a,
+                input: #0e241d,
+                control: #153229,
+                hover: #1f4337,
+                border: #5c7d68,
+                text: #e4ecd6,
+                muted: #adc2ac,
+                heading: #f2f4e2,
+                header: #1a3b30,
+                accent: #c2a15a,
+                on-accent: #12160e,
+                focus: #e2c983,
+                danger: #efa08a,
+            };
+        }
+        if scheme == Scheme.deco-sapphire {
+            return {
+                bg: #0c1226,
+                panel: #121a33,
+                section: #17213f,
+                input: #0f162d,
+                control: #17213d,
+                hover: #232f54,
+                border: #5a6791,
+                text: #ece7da,
+                muted: #b4b4bd,
+                heading: #f8f2e2,
+                header: #1e2949,
+                accent: #d8c08c,
+                on-accent: #151a2c,
+                focus: #eedbaa,
+                danger: #f0a79a,
+            };
+        }
+        if scheme == Scheme.deco-burgundy {
+            return {
+                bg: #230d14,
+                panel: #2e121b,
+                section: #381723,
+                input: #280f17,
+                control: #361621,
+                hover: #4a2030,
+                border: #8a5761,
+                text: #f2dfd6,
+                muted: #cdaaa4,
+                heading: #fbeae0,
+                header: #411b28,
+                accent: #d9a08a,
+                on-accent: #2a0f12,
+                focus: #efc1ad,
+                danger: #ffb39c,
+            };
+        }
+        if scheme == Scheme.deco-ivory {
+            return {
+                bg: #f3ecdc,
+                panel: #ece3ce,
+                section: #e5dac0,
+                input: #fbf7ec,
+                control: #ede4d0,
+                hover: #e0d3b4,
+                border: #9c8453,
+                text: #1e1a12,
+                muted: #554b37,
+                heading: #2a210f,
+                header: #ded0ad,
+                accent: #7d5c14,
+                on-accent: #fff9e8,
+                focus: #5c420a,
+                danger: #9a2d14,
+            };
+        }
+        return {
+            bg: #12100d,
+            panel: #1b1813,
+            section: #221e17,
+            input: #151310,
+            control: #201c15,
+            hover: #302a1e,
+            border: #6e6045,
+            text: #efe6cf,
+            muted: #bfb193,
+            heading: #f7eed6,
+            header: #2a251b,
+            accent: #c9a24e,
+            on-accent: #15120b,
+            focus: #e4c677,
+            danger: #efa08a,
+        };
+    }
+    public pure function look(scheme: Scheme) -> Look {
+        {
+            palette: root.palette(scheme),
+            title-font: "Limelight",
+            title-size: 26px,
+            font: "Josefin Sans",
+            font-size: 16px,
+            capitals: false,
+            stepped: true,
+        }
+    }
+}

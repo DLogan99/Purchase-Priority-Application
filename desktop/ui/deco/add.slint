@@ -1,6 +1,6 @@
 // Art Deco Add form: a programme in four acts, one shown at a time, with ratings set in rows
 // of lozenges.
-import { App, Draft, Verdict } from "../register.slint";
+import { App, Ask, Draft, Verdict } from "../register.slint";
 import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, ArrowButton, Pilaster } from "parts.slint";
 
 component ActTab inherits Rectangle {
@@ -75,6 +75,19 @@ component ActTab inherits Rectangle {
 
 // Centred entry written on a gold rule.
 component Inscription inherits Rectangle {
+    // The entry that takes the keyboard when its page opens, and after a question over the form.
+    in property <bool> first;
+    property <bool> asking: Ask.open;
+    init => {
+        if (root.first) {
+            input.focus();
+        }
+    }
+    changed asking => {
+        if (root.first && !root.asking) {
+            input.focus();
+        }
+    }
     in property <string> label;
     in property <string> placeholder;
     in property <bool> large;
@@ -163,6 +176,19 @@ component Inscription inherits Rectangle {
 
 // Label, lozenges and meaning on one centred axis.
 component RatingRow inherits Rectangle {
+    // The entry that takes the keyboard when its page opens, and after a question over the form.
+    in property <bool> first;
+    property <bool> asking: Ask.open;
+    init => {
+        if (root.first) {
+            scope.focus();
+        }
+    }
+    changed asking => {
+        if (root.first && !root.asking) {
+            scope.focus();
+        }
+    }
     in property <string> label;
     in property <string> meaning;
     in property <int> value;
@@ -358,7 +384,7 @@ export component DecoAdd inherits Rectangle {
 
         Text {
             height: root.large ? 84px : 46px;
-            text: "A New Purchase";
+            text: Draft.editing ? "Edit Purchase" : "A New Purchase";
             font-family: Gilt.display;
             font-size: root.large ? 50px : 29px;
             color: Gilt.pale;
@@ -421,7 +447,7 @@ export component DecoAdd inherits Rectangle {
                         placeholder: "Required";
                         value <=> Draft.name;
                         edited => { Draft.changed-value(); }
-                        init => { self.focus(); }
+                        first: true;
                     }
                     HorizontalLayout {
                         spacing: root.large ? 50px : 30px;
@@ -472,11 +498,7 @@ export component DecoAdd inherits Rectangle {
                             Draft.necessity[i] = value;
                             Draft.changed-value();
                         }
-                        init => {
-                            if (i == 0) {
-                                self.focus();
-                            }
-                        }
+                        first: i == 0;
                     }
                 }
                 if root.act == 2: VerticalLayout {
@@ -497,11 +519,7 @@ export component DecoAdd inherits Rectangle {
                             Draft.want[i] = value;
                             Draft.changed-value();
                         }
-                        init => {
-                            if (i == 0) {
-                                self.focus();
-                            }
-                        }
+                        first: i == 0;
                     }
                 }
                 if root.act == 3: VerticalLayout {
@@ -516,7 +534,7 @@ export component DecoAdd inherits Rectangle {
                             Draft.delay = value;
                             Draft.changed-value();
                         }
-                        init => { self.focus(); }
+                        first: true;
                     }
                     Choices {
                         large: root.large;

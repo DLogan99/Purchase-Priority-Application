@@ -7,6 +7,8 @@ publish = false
 
 [dependencies]
 purchase-priority = { path = ".." }
+log = "0.4"
+rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal", "wayland"] }
 slint = { version = "=1.19.1", default-features = false, features = [
     "std",
     "compat-1-2",
@@ -14,6 +16,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "backend-winit",
     "renderer-femtovg",
     "renderer-software",
+    "raw-window-handle-06",
 ] }
 
 [build-dependencies]

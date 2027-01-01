@@ -2,6 +2,7 @@
 # Usage: capture-slint-screenshots.sh <AppImage> <output directory>
 # Takes the review screenshots and shows that the app starts in each situation listed below.
 # Each capture re-runs this script as: <tools directory> <output directory> <case> <style> <size> <display>
+# What differs between the styles, such as the keys for their forms, is in desktop/ui/<style>/capture.sh.
 # Everything is driven by the keyboard, in a namespace without any network.
 set -euo pipefail
 
@@ -37,12 +38,23 @@ if (($# == 2)); then
     void abort(void);
     unsigned eglDestroyContext(void *d, void *c) { write(2, "driver crash\n", 13); abort(); }' | stand_in teardown libEGL.so.1
 
+  # Stand-in for the file chooser, which answers with the path in the file "chosen", after the seconds in "wait".
+  mkdir "$tools/bin"
+  cat >"$tools/bin/zenity" <<'ZENITY'
+#!/bin/sh
+echo "$*" >>"$TMPDIR/zenity"
+env >"$TMPDIR/zenity-env"
+sleep "$(cat "$TMPDIR/wait" 2>/dev/null || echo 0)"
+cat "$TMPDIR/chosen"
+ZENITY
+  chmod +x "$tools/bin/zenity"
+
   display=120
   while read -r line; do
     # shellcheck disable=SC2086
     echo "$tools" "$out" $line $display
     display=$((display + 1))
-  done <<'CASES' | NO_AT_BRIDGE=1 xargs -n 6 -P 4 timeout -k 5s 100s unshare --user --map-root-user --net bash "$0"
+  done <<'CASES' | NO_AT_BRIDGE=1 xargs -n 6 -P 6 timeout -k 5s 100s unshare --user --map-root-user --net bash "$0"
 screens reactor 1600x1000
 screens deco 1600x1000
 screens reactor 1060x540
@@ -60,8 +72,23 @@ crash-on-close-wayland reactor 1600x1000
 crash-later reactor 1060x540
 keyboard-library-missing reactor 1060x540
 damaged-register reactor 1060x540
+released-register reactor 1060x540
+schemes reactor 1060x540
+schemes deco 1060x540
+actions reactor 1060x540
+actions deco 1060x540
+actions reactor 1600x1000
+actions deco 1600x1000
+files reactor 1060x540
+files deco 1060x540
+no-items reactor 1060x540
+no-items deco 1060x540
+many-items reactor 1600x1000
+many-items deco 1600x1000
 failed-save reactor 1060x540
 failed-save deco 1060x540
+close-unsaved-wayland reactor 1600x1000
+close-unsaved-wayland deco 1600x1000
 reload-shorter reactor 1060x540
 reload-shorter deco 1060x540
 no-display reactor 1060x540
@@ -70,6 +97,8 @@ CASES
 fi
 
 tools=$1 out=$2 case=$3 style=$4 size=$5
+# shellcheck source=/dev/null
+source "$here/../../desktop/ui/$style/capture.sh"
 width=${size%x*} height=${size#*x}
 export DISPLAY=":$6"
 tmpdir="$(mktemp -d)"
@@ -94,11 +123,12 @@ if (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null; then die "the network is reachabl
 # No variable of the host reaches the app: HOME is empty, and only the cases below set more.
 export HOME="$tmpdir/home" TMPDIR="$tmpdir" XDG_RUNTIME_DIR="$tmpdir/run"
 unset XDG_DATA_HOME PPA_DATA_FILE SLINT_BACKEND WAYLAND_DISPLAY
+# No desktop services, so the app has to fall back to the stand-in file chooser.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$tmpdir/no-bus" PATH="$tools/bin:$PATH"
 mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"
 preview="$HOME/.local/share/ppa-preview/state.ppa"
 mkdir -p "$(dirname "$preview")"
-sed "s/^appearance\t.*/appearance\t$([[ "$style" == deco ]] && printf 'art-deco-lobby\tdeco-emerald' || printf 'reactor\tphosphor')/" \
-  "$demo" >"$preview"
+sed "s/^appearance\t.*/appearance\t$saved_style\t${schemes[0]}/" "$demo" >"$preview"
 export APPDIR="$tools/squashfs-root"
 run=("$APPDIR/AppRun")
 system=x11 renderer=winit-femtovg
@@ -111,8 +141,22 @@ case "$case" in
   opengl-fails-wayland) run=(env LD_LIBRARY_PATH="$tools/fail" "${run[@]}"); system=wayland renderer=winit-software ;;
   crash-on-close-wayland) run=(env LD_LIBRARY_PATH="$tools/teardown" "${run[@]}"); system=wayland ;;
   wayland-unreachable) run=(env WAYLAND_DISPLAY=missing "${run[@]}"); renderer=winit-software ;;
-  keyboard-library-missing) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
+  # The file chooser must not inherit the keyboard libraries of the AppImage.
+  keyboard-library-missing | files) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
   damaged-register) echo "not a register" >"$preview" ;;
+  # The folder of the released app, which does not exist yet, under another name.
+  released-register) ln -s .local/share "$HOME/linked"; export PPA_DATA_FILE="$HOME/linked/ppa/state.ppa" ;;
+  no-items) sed -i '/^purchase\t/d' "$preview" ;;
+  many-items)
+    awk -F '\t' -v OFS='\t' '
+      /^next_id\t/ { $2 = 501 }
+      !/^purchase\t/ { print; next }
+      { item[n++] = $0 }
+      END { for (i = 0; i < 500; i++) { $0 = item[i % n]; $2 = i + 1; $3 = $3 " " (i + 1); print } }
+    ' "$preview" >"$tmpdir/many"
+    mv "$tmpdir/many" "$preview"
+    ;;
+  close-unsaved-wayland) system=wayland; touch "$(dirname "$preview")/.state.ppa.lock" ;;
   failed-save) touch "$(dirname "$preview")/.state.ppa.lock" ;;
 esac
 
@@ -173,6 +217,18 @@ shoot() {
   kill -0 "$app" 2>/dev/null || die "application exited early"
   import -window root "$out/$1-$size.png"
 }
+# Choose an entry of the menu with the arrow keys.
+menu() { keys "$@" Return; }
+open_menu() { keys F10; menu "$@"; }
+# The close button that the app draws itself on Wayland. This Weston only follows relative movement,
+# so start from the corner, where both pointers agree.
+close_button() {
+  xdotool mousemove 0 0
+  sleep 1
+  xdotool mousemove 1384 220
+  sleep 1
+  xdotool click 1
+}
 ended() {
   for _ in {1..150}; do
     kill -0 "$app" 2>/dev/null || return 0
@@ -188,24 +244,7 @@ case "$case" in
     [[ "$case" == screens ]] || prefix="$case-$style"
     shoot "$prefix-register"
     keys ctrl+n
-    write "Bicycle repair kit"
-    if [[ "$style" == reactor ]]; then
-      keys Tab; write "48.50"
-      keys Tab Tab; write "9"
-      keys Tab BackSpace; write "3"
-      # Alternative, then the transport dial and the hobby dial.
-      keys Tab Tab Tab Tab 4 Tab Tab Tab Tab 3 Tab 2
-      shoot "$prefix-add"
-    else
-      keys Tab; write "48.50"
-      keys Tab; write "9"
-      keys Tab BackSpace; write "3"
-      shoot "$prefix-add"
-      # Back is disabled on the first page, so the next stops are the link and Next.
-      keys Tab Tab Return
-      keys Tab Tab 4 Tab 1
-      shoot "$prefix-add-necessity"
-    fi
+    add_form "$prefix"
     keys Escape
     keys F1
     shoot "$prefix-about"
@@ -215,16 +254,113 @@ case "$case" in
     write "Bicycle repair kit"
     keys ctrl+s
     shoot "failed-save-$style"
+    keys Return
+    rm "$(dirname "$preview")/.state.ppa.lock"
+    keys ctrl+s
+    shoot "failed-save-$style-retried"
+    grep -q "Bicycle repair kit" "$preview" || die "the second try did not save"
+    ;;
+  actions)
+    keys F10
+    shoot "$style-menu"
+    menu Right Right; shoot "$style-sort"
+    keys Down Right Return Escape
+    open_menu Down Right Right; shoot "$style-settings"
+    keys Tab Tab; write "x"; keys ctrl+s
+    shoot "$style-settings-invalid"
+    keys Escape
+    open_menu Down Down Down; shoot "$style-details"
+    keys Escape ctrl+e; shoot "$style-edit"
+    keys Escape
+    open_menu Down Down; shoot "$style-remove"
+    keys Right Return
+    shoot "$style-removed"
+    [[ "$(grep -c ^purchase "$preview")" == 14 ]] || die "the purchase was not removed"
+    # The other style, then back to the saved name of this one.
+    open_menu Down Right Right
+    if [[ "$style" == deco ]]; then keys Up; else keys Down; fi
+    keys ctrl+s
+    sleep 1
+    other=$([[ "$style" == deco ]] && echo reactor || echo art-deco-lobby)
+    grep -q "^appearance[[:space:]]$other[[:space:]]" "$preview" || die "the style was not saved"
+    ;;
+  files)
+    csv="$tmpdir/my backup.csv"
+    echo "$csv" >"$tmpdir/chosen"
+    # Hold Return while the file chooser is open. That must not answer "Stop waiting".
+    echo 2 >"$tmpdir/wait"
+    keys F10 Down Right
+    xdotool keydown Return
+    sleep 1.5
+    xdotool keyup Return
+    sleep 1
+    shoot "$style-exported"
+    grep -q "Winter tyres" "$csv" || die "the register was not exported"
+    grep -q -- "--confirm-overwrite" "$tmpdir/zenity" || die "the file chooser does not ask before overwriting"
+    if grep -E "^(LD_LIBRARY_PATH|PPA_SLINT)" "$tmpdir/zenity-env"; then die "a helper inherited this"; fi
+    # Now stop waiting. The file that still comes is not written, and the app says so.
+    rm "$csv"
+    open_menu Down Right
+    sleep 1
+    keys Return
+    sleep 2
+    shoot "$style-stopped-waiting"
+    [[ ! -e "$csv" ]] || die "it exported after the user stopped waiting"
+    keys Return
+    rm "$tmpdir/wait"
+    open_menu Down Right
+    sleep 1
+    open_menu Down Down
+    sleep 1
+    keys Right Return
+    sleep 1
+    [[ "$(grep -c ^purchase "$preview")" == 14 ]] || die "the purchase was not removed"
+    open_menu Down Down Right
+    shoot "$style-restore"
+    keys Right Return
+    sleep 1
+    [[ "$(grep -c ^purchase "$preview")" == 15 ]] || die "the backup was not restored"
+    # The preview never writes to the released register, whether it exists or not.
+    released="$HOME/.local/share/ppa/state.ppa"
+    echo "$released" >"$tmpdir/chosen"
+    open_menu Down Right
+    shoot "$style-export-refused"
+    [[ ! -e "$released" ]] || die "the released register was written"
+    ;;
+  no-items)
+    shoot "$style-no-items"
+    keys ctrl+e
+    shoot "$style-no-selection"
+    ;;
+  many-items)
+    write "winter tyres 496"
+    shoot "$style-500-items"
+    ;;
+  close-unsaved-wayland)
+    keys ctrl+n
+    write "Bicycle repair kit"
+    keys ctrl+s
+    sleep 1
+    keys Return ctrl+n
+    write "Spare tube"
+    close_button
+    # This Weston gives the keyboard to the title bar that was clicked, so click the dialog itself.
+    xdotool mousemove 640 500
+    sleep 1
+    xdotool click 1
+    # Discard the form. The same keys again come too early to discard the unsaved purchase as well.
+    xdotool key --delay 20 Right Return Right Return
+    shoot "$style-close-unsaved"
+    rm "$(dirname "$preview")/.state.ppa.lock"
+    keys Right Return
+    ended
+    wait "$app" || die "closing counted as a failure"
+    app=""
+    grep -q "Bicycle repair kit" "$preview" || die "the change was not saved"
     ;;
   crash-on-close-wayland)
     shoot "startup-$case"
-    # The close button that the app draws itself. This Weston only follows relative movement, so
-    # start from the corner, where both pointers agree.
-    xdotool mousemove 0 0
-    sleep 1
-    xdotool mousemove 1384 220
-    sleep 1
-    xdotool click 1
+    close_button
     ended
     wait "$app" || die "closing counted as a failure"
     app=""
@@ -246,6 +382,28 @@ case "$case" in
     sed -i '11,$d' "$preview"
     keys ctrl+r
     shoot "$case-$style"
+    ;;
+  released-register)
+    shoot "startup-$case"
+    [[ ! -e "$HOME/.local/share/ppa" ]] || die "the folder of the released app was created"
+    ;;
+  schemes)
+    for scheme in "${schemes[@]:1}"; do
+      sed -i "s/^appearance\t.*/appearance\t$saved_style\t$scheme/" "$preview"
+      keys ctrl+r
+      shoot "$style-$scheme-register"
+      keys F10
+      shoot "$style-$scheme-menu"
+      keys Escape
+    done
+    # Pick the scheme before the last one. Then picking the same style again must keep that choice.
+    open_menu Down Right Right
+    keys Tab Up shift+Tab
+    if [[ "$style" == deco ]]; then keys Down; else keys Up; fi
+    shoot "$style-same-style"
+    keys ctrl+s
+    sleep 1
+    grep -q "^appearance[[:space:]]$saved_style[[:space:]]${schemes[-2]}$" "$preview" || die "the scheme was not kept"
     ;;
   damaged-register)
     shoot "startup-$case"
