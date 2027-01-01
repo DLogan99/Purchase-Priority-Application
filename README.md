@@ -97,9 +97,9 @@ Weights, thresholds, and recommendation rules are provisional design assumptions
 
 Use **Export CSV** to save the register, settings, and purchase inputs. The CSV includes metadata and a defined header row. Keep both intact. CSV fields are quoted and protected against spreadsheet formula execution.
 
-Both use the file chooser of the desktop through its portal (`xdg-desktop-portal`), or `zenity` if there is none.
-
 Use **Restore CSV** to choose a backup and confirm replacement. The app checks the complete file before changing the register. The restored register is saved automatically. Restore accepts the app's CSV backup format, not arbitrary spreadsheets.
+
+Both use the file chooser of the desktop through its portal (`xdg-desktop-portal`), or `zenity` if there is none.
 
 Local snapshots use format **V8**. The app accepts V1–V7 and migrates older data when it is saved in the current format:
 
