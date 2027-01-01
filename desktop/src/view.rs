@@ -6,7 +6,9 @@ use purchase_priority::{
     comparison::OwnedImpact,
     preferences::{Appearance, ColorScheme, UiStyle},
     ranking::{Recommendation, NECESSITY_CATEGORIES, WANT_CATEGORIES},
-    session::{self, money, rating_labels, Column, Details, Form, Row, Session, Settings, View},
+    session::{
+        self, money, plural, rating_labels, Column, Details, Form, Row, Session, Settings, View,
+    },
 };
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::cmp::Reverse;
@@ -359,8 +361,8 @@ pub fn show_details(app: &App, explain: &Explain, details: &Details) {
     explain.set_timing(model([
         fact("Added", details.row.added.clone()),
         fact("Needed", details.needed.clone()),
-        fact("Age", format!("{} days", details.age_days)),
-        fact("Lead", format!("{} days", details.lead_days)),
+        fact("Age", plural(details.age_days, "day")),
+        fact("Lead", plural(details.lead_days, "day")),
         fact("Time until action", details.until_action.clone()),
     ]));
     let alternative = if details.adequate_alternative {

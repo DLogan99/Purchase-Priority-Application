@@ -636,7 +636,11 @@ export component DecoAdd inherits Rectangle {
                         wrap: word-wrap;
                         font-size: 16px * root.zoom;
                         color: Draft.error != "" ? Gilt.theatre.avoid : Gilt.pale;
-                        accessible-live-region: AccessibleLiveness.polite;
+                        // The same error again is announced only if the label changes, so every other one ends
+                        // in a space.
+                        accessible-label: self.text + (Draft.error != "" && Draft.failures.mod(2) == 1 ? " " : "");
+                        // Only errors, not the score at every turn of a rating.
+                        accessible-live-region: Draft.error != "" ? AccessibleLiveness.assertive : AccessibleLiveness.off;
                     }
                 }
             }

@@ -474,7 +474,7 @@ export component DecoRegister inherits Rectangle {
                     accessible-role: AccessibleRole.list;
                     accessible-label: "Ranked purchases";
                     accessible-item-count: root.count;
-                    accessible-delegate-focus: App.selected - App.first;
+                    accessible-delegate-focus: App.selected;
 
                     function reveal() {
                         if (App.selected < App.first) {

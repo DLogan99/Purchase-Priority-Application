@@ -59,6 +59,12 @@ pub fn money(cents: u64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
 
+/// A number of something, such as "1 day" or "2 days".
+pub fn plural(number: impl Into<u64>, name: &str) -> String {
+    let number = number.into();
+    format!("{number} {name}{}", if number == 1 { "" } else { "s" })
+}
+
 fn optional_money(text: &str) -> Result<Option<u64>, String> {
     match text.trim() {
         "" => Ok(None),
@@ -571,8 +577,8 @@ impl Session {
         );
         let [n, u, w] = self.state.weights;
         format!(
-            "STATUS / {} items   |   As of {}   |   {budget}   |   Weights {n}/{u}/{w}   |   {}",
-            self.state.purchases.len(),
+            "STATUS / {}   |   As of {}   |   {budget}   |   Weights {n}/{u}/{w}   |   {}",
+            plural(self.state.purchases.len() as u64, "item"),
             self.state.as_of,
             if self.dirty {
                 "Unsaved"
@@ -599,13 +605,13 @@ impl Session {
             breakdown: ranked.breakdown,
             needed: saved.needed_in.map_or_else(
                 || "No deadline".into(),
-                |days| format!("{days} days from entry"),
+                |days| format!("{} from entry", plural(days, "day")),
             ),
             age_days: ranked.age_days,
             lead_days: saved.lead_days,
             until_action: ranked
                 .days_until_action
-                .map_or_else(|| "No deadline".into(), |days| format!("{days} days")),
+                .map_or_else(|| "No deadline".into(), |days| plural(days, "day")),
             delay_consequence: saved.delay_consequence,
             adequate_alternative: saved.adequate_alternative,
             budget: decision.map_or_else(|| "No budget set".into(), budget_text),
