@@ -10,12 +10,7 @@ name = "purchase-priority"
 version.workspace = true
 edition = "2021"
 autobins = false
-default-run = "ppa-desktop"
 publish = false
-
-[[bin]]
-name = "ppa-desktop"
-path = "src/bin/ppa-desktop.rs"
 
 [[bin]]
 name = "purchase-priority"

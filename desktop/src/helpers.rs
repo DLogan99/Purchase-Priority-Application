@@ -37,7 +37,7 @@ impl log::Log for Log {
     fn log(&self, record: &log::Record) {
         if self.enabled(record.metadata()) {
             let error = record.args().to_string();
-            eprintln!("ppa-slint: {error}");
+            eprintln!("ppa-desktop: {error}");
             *LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
         }
     }

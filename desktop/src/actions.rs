@@ -5,12 +5,11 @@
 
 use crate::{
     helpers::{self, Purpose},
-    preview,
     startup::{self, Outcome},
     view, App, AppWindow, Ask, Draft, Explain, Page, Prefs, Sheet,
 };
 use purchase_priority::{
-    files,
+    files, integration,
     session::{Column, Form, Session, Settings, View, NAME_LIMIT, URL_LIMIT},
     storage::SavedState,
 };
@@ -214,6 +213,14 @@ pub fn connect(window: &AppWindow, mut session: Session) {
             view::show_schemes(&window.global::<Prefs>(), settings.appearance.scheme);
         }
     }));
+    prefs.on_install_icon(always(|window, _| match integration::install() {
+        Ok(()) => message(
+            window,
+            "Desktop icon installed",
+            "Launch Purchase Priority from your application menu. Your desktop may need a moment to refresh.",
+        ),
+        Err(error) => message(window, "Desktop icon installation failed", &error),
+    }));
     prefs.on_submit(always(submit_settings));
     prefs.on_cancel(always(close_form));
 }
@@ -382,7 +389,7 @@ fn show(window: &AppWindow, desk: &mut Desk) -> bool {
 
 /// Save everything and show the result. On failure the changes stay and can be saved again.
 fn save(window: &AppWindow, desk: &mut Desk, done: &str) -> bool {
-    let result = preview::refuse_released(desk.session.path()).and_then(|()| desk.session.save());
+    let result = desk.session.save();
     show(window, desk);
     match result {
         Ok(()) => {
@@ -406,8 +413,7 @@ fn save(window: &AppWindow, desk: &mut Desk, done: &str) -> bool {
 }
 
 fn reload(window: &AppWindow, desk: &mut Desk) {
-    let result = preview::refuse_released(desk.session.path()).and_then(|()| desk.session.reload());
-    match result {
+    match desk.session.reload() {
         Ok(()) => {
             show(window, desk);
             say(
@@ -635,13 +641,26 @@ fn export(window: &AppWindow, desk: &mut Desk, path: &Path) {
     // The file window has already asked about replacing a file that exists. One that appears after
     // this is not overwritten.
     let replace = path.symlink_metadata().is_ok();
-    let result = preview::refuse_released(path)
-        .and_then(|()| files::export_csv(state, path, desk.session.path(), replace));
-    match result {
+    match files::export_csv(state, path, desk.session.path(), replace) {
         Ok(()) => {
             let count = items(state.purchases.len());
             let name = path.file_name().unwrap_or_default().display();
-            say(window, &format!("Exported {count} to {name}."));
+            let done = format!("Exported {count} to {name}.");
+            // Without this, the advice after the failed save would make way for the good news.
+            match desk.session.save_advice().filter(|_| desk.session.dirty()) {
+                Some(advice) => {
+                    say_failed(window, &format!("Not saved. {advice}"));
+                    let steps = format!(
+                        "{done} Your changes are in that file, but not in the register.\n\n\
+                         To bring them back, close Purchase Priority and discard the changes. Start \
+                         it again, press F10 and choose Restore CSV.\n\n\
+                         Restoring replaces everything in the register, including changes made by \
+                         another program."
+                    );
+                    message(window, "Not saved yet", &steps);
+                }
+                None => say(window, &done),
+            }
         }
         Err(error) => message(window, "Export failed", &error),
     }

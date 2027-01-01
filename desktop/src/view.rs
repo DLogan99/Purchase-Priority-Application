@@ -20,7 +20,7 @@ const DELAY: [&str; 6] = [
     "Serious delay impact",
     "Critical delay impact",
 ];
-/// The styles that Settings offers. The Art Deco layouts of the GTK app are one style here.
+/// The styles that Settings offers. Each one also stands for the saved styles that it replaces.
 const STYLES: [(&str, UiStyle); 2] = [
     ("Reactor", UiStyle::Reactor),
     ("Art Deco", UiStyle::ArtDecoLobby),
@@ -316,8 +316,8 @@ pub fn read_settings(prefs: &Prefs, settings: &Settings) -> Settings {
         follow_today: prefs.get_follow_today(),
         date: prefs.get_date().into(),
         appearance: Appearance {
-            // A register of the GTK app keeps its style, such as Modern, until the user picks
-            // another one here.
+            // A register with a style that this app lacks, such as Modern, keeps it until the user
+            // picks another one here.
             style: if family(settings.appearance.style) == family(style) {
                 settings.appearance.style
             } else {

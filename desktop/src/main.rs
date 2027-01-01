@@ -1,15 +1,14 @@
-//! Slint desktop app, a preview until step 8 of #78. Scoring, budget, dates, storage and every
-//! change to the register come from the library.
+//! The desktop app. Scoring, budget, dates, storage and every change to the register come from the
+//! library.
 
 mod actions;
 mod helpers;
-mod preview;
 mod startup;
 mod view;
 
 slint::include_modules!();
 
-use purchase_priority::session::Session;
+use purchase_priority::{files, integration, session::Session};
 use slint::{CloseRequestResponse, ComponentHandle};
 use startup::Outcome;
 use std::{process::ExitCode, time::Duration};
@@ -31,7 +30,7 @@ fn app(message: Option<String>) -> Result<Outcome, slint::PlatformError> {
             Ok(Outcome::Finished)
         }
         Err(error) => {
-            eprintln!("ppa-slint: {error}");
+            eprintln!("ppa-desktop: {error}");
             // Without a window, the reason must still reach the last message.
             show_error(startup::NOT_STARTED, &error).map_err(|e| format!("{error}\n\n{e}").into())
         }
@@ -39,12 +38,26 @@ fn app(message: Option<String>) -> Result<Outcome, slint::PlatformError> {
 }
 
 fn open() -> Result<Session, String> {
-    let path = preview::data_file()?;
-    preview::refuse_released(&path)?;
-    let mut session = Session::open(path)?;
-    // Ranking finds the remaining faults in the data, so do it before there is a window.
-    session.view()?;
-    Ok(session)
+    let path = files::data_path()?;
+    let open = || {
+        let mut session = Session::open(path.clone())?;
+        // Ranking finds the remaining faults in the data, so do it before there is a window.
+        session.view()?;
+        Ok(session)
+    };
+    open().map_err(|error: String| {
+        if path.symlink_metadata().is_err() {
+            return error;
+        }
+        format!(
+            "{error}\n\nThe register was not changed. It is this file:\n{}\n\n\
+             If it is damaged, start again from a backup:\n\
+             1. Move the file to another folder. Do not delete it.\n\
+             2. Start Purchase Priority. It opens an empty register.\n\
+             3. Press F10, choose Restore CSV and pick a file made with Export CSV.",
+            path.display()
+        )
+    })
 }
 
 fn show_error(title: &str, message: &str) -> Result<Outcome, slint::PlatformError> {
@@ -65,7 +78,7 @@ fn show_error(title: &str, message: &str) -> Result<Outcome, slint::PlatformErro
 
 /// Show a window until it is closed.
 fn start(window: &impl ComponentHandle) -> Result<(), slint::PlatformError> {
-    slint::set_xdg_app_id("io.github.dlogan99.PurchasePriority.Preview")?;
+    slint::set_xdg_app_id(integration::APP_ID)?;
     // A window that cannot be drawn ends the event loop before this.
     slint::Timer::single_shot(Duration::from_secs(1), startup::started);
     window.run()

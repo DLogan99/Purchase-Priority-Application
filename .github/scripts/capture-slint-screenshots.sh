@@ -55,7 +55,12 @@ ZENITY
     # shellcheck disable=SC2086
     echo "$tools" "$out" $line $display
     display=$((display + 1))
-  done <<'CASES' | NO_AT_BRIDGE=1 xargs -n 6 -P 6 timeout -k 5s 100s unshare --user --map-root-user --net bash "$0"
+  done <<'CASES' | NO_AT_BRIDGE=1 xargs -n 6 -P 6 bash -c '
+    capture() { timeout -k 5s 100s unshare --user --map-root-user --net bash "$0" "$@"; }
+    capture "$@" && exit
+    (($? == 75)) || exit 1
+    echo "$3 $4 $5: RETRY, because weston crashed, not the app. This is the only retry."
+    capture "$@"' "$0"
 screens reactor 1600x1000
 screens deco 1600x1000
 screens reactor 1060x540
@@ -73,7 +78,6 @@ crash-on-close-wayland reactor 1600x1000
 crash-later reactor 1060x540
 keyboard-library-missing reactor 1060x540
 damaged-register reactor 1060x540
-released-register reactor 1060x540
 schemes reactor 1060x540
 schemes deco 1060x540
 actions reactor 1060x540
@@ -105,13 +109,39 @@ export DISPLAY=":$6"
 tmpdir="$(mktemp -d)"
 log="$tmpdir/log"
 xserver="" compositor="" app=""
-stop() {
-  for pid in "$app" "$compositor" "$xserver"; do
-    [[ -n "$pid" ]] || continue
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
+# Stop a process and all that it started, such as the app inside the AppImage, and wait until every
+# one of them is gone. Each was started with setsid, so its process group has its number.
+stop_group() {
+  [[ -n "$1" ]] || return 0
+  kill -- "-$1" 2>/dev/null || true
+  for try in {1..100}; do
+    kill -0 -- "-$1" 2>/dev/null || return 0
+    ((try != 50)) || kill -KILL -- "-$1" 2>/dev/null || true
+    sleep 0.1
   done
+  echo "$case $style $size: these did not stop: $(pgrep -g "$1" -a)" >&2
+}
+# The weston of Ubuntu 22.04 sometimes crashes by itself (#94), and then the app cannot go on. Only
+# that ends with status 75, which means "try once more". It must already have happened before
+# anything is stopped here, and the app must not have crashed.
+weston_crashed() {
+  local status=0
+  [[ -n "$compositor" ]] && ! kill -0 "$compositor" 2>/dev/null || return 1
+  wait "$compositor" 2>/dev/null || status=$?
+  # Killed by an illegal instruction, trap, abort, bus error, arithmetic error or segmentation fault.
+  [[ "$status" =~ ^(132|133|134|135|136|139)$ ]] && ! grep -q "It crashed" "$log"
+}
+stop() {
+  local status=$?
+  if ((status)) && weston_crashed; then status=75; fi
+  stop_group "$app"
+  stop_group "$compositor"
+  if [[ -n "$xserver" ]]; then
+    kill "$xserver" 2>/dev/null || true
+    wait "$xserver" 2>/dev/null || true
+  fi
   rm -rf "$tmpdir"
+  exit "$status"
 }
 trap stop EXIT
 die() {
@@ -127,9 +157,9 @@ unset XDG_DATA_HOME PPA_DATA_FILE SLINT_BACKEND WAYLAND_DISPLAY
 # No desktop services, so the app has to fall back to the stand-in file chooser.
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$tmpdir/no-bus" PATH="$tools/bin:$PATH"
 mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"
-preview="$HOME/.local/share/ppa-preview/state.ppa"
-mkdir -p "$(dirname "$preview")"
-sed "s/^appearance\t.*/appearance\t$saved_style\t${schemes[0]}/" "$demo" >"$preview"
+register="$HOME/.local/share/ppa/state.ppa"
+mkdir -p "$(dirname "$register")"
+sed "s/^appearance\t.*/appearance\t$saved_style\t${schemes[0]}/" "$demo" >"$register"
 export APPDIR="$tools/squashfs-root"
 run=("$APPDIR/AppRun")
 system=x11 renderer=winit-femtovg
@@ -146,21 +176,19 @@ case "$case" in
   wayland-unreachable) run=(env WAYLAND_DISPLAY=missing "${run[@]}"); renderer=winit-software ;;
   # The file chooser must not inherit the keyboard libraries of the AppImage.
   keyboard-library-missing | files) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
-  damaged-register) echo "not a register" >"$preview" ;;
-  # The folder of the released app, which does not exist yet, under another name.
-  released-register) ln -s .local/share "$HOME/linked"; export PPA_DATA_FILE="$HOME/linked/ppa/state.ppa" ;;
-  no-items) sed -i '/^purchase\t/d' "$preview" ;;
+  damaged-register) echo "not a register" >"$register" ;;
+  no-items) sed -i '/^purchase\t/d' "$register" ;;
   many-items)
     awk -F '\t' -v OFS='\t' '
       /^next_id\t/ { $2 = 501 }
       !/^purchase\t/ { print; next }
       { item[n++] = $0 }
       END { for (i = 0; i < 500; i++) { $0 = item[i % n]; $2 = i + 1; $3 = $3 " " (i + 1); print } }
-    ' "$preview" >"$tmpdir/many"
-    mv "$tmpdir/many" "$preview"
+    ' "$register" >"$tmpdir/many"
+    mv "$tmpdir/many" "$register"
     ;;
-  close-unsaved-wayland) system=wayland; touch "$(dirname "$preview")/.state.ppa.lock" ;;
-  failed-save) touch "$(dirname "$preview")/.state.ppa.lock" ;;
+  close-unsaved-wayland) system=wayland; touch "$(dirname "$register")/.state.ppa.lock" ;;
+  failed-save) touch "$(dirname "$register")/.state.ppa.lock" ;;
 esac
 
 if [[ "$case" == no-display ]]; then
@@ -194,22 +222,22 @@ window() {
 }
 if [[ "$system" == wayland ]]; then
   # A Wayland compositor that draws into the X server.
-  weston --backend=x11-backend.so --use-pixman --width="$width" --height="$height" \
+  setsid weston --backend=x11-backend.so --use-pixman --width="$width" --height="$height" \
     --socket=wayland-ppa --idle-time=0 >>"$tmpdir/compositor" 2>&1 &
   compositor=$!
   window --class '^Weston Compositor'
   run=(env WAYLAND_DISPLAY=wayland-ppa "${run[@]}")
 fi
 
-"${run[@]}" >>"$log" 2>&1 &
+setsid "${run[@]}" >>"$log" 2>&1 &
 app=$!
 # The app writes this line only once its window has worked for a second.
 for _ in {1..300}; do
-  grep -q "^ppa-slint .*window system" "$log" && break
+  grep -q "^ppa-desktop .*window system" "$log" && break
   kill -0 "$app" 2>/dev/null || die "application exited early"
   sleep 0.1
 done
-grep -q "^ppa-slint .*window system $system, renderer $renderer$" "$log" || die "expected $system with $renderer"
+grep -q "^ppa-desktop .*window system $system, renderer $renderer$" "$log" || die "expected $system with $renderer"
 echo "$case $style $size: $(grep "window system" "$log")"
 if [[ "$system" == x11 ]]; then window --name '^Purchase Priority'; fi
 
@@ -275,9 +303,9 @@ drawn() {
   (($(area "$colour") > 30000 && $(area "$other") < 10000))
 }
 reactor_colour='#141D13' deco_colour='#112A22'
-revision() { awk '$1 == "revision" {print $2}' "$preview"; }
+revision() { awk '$1 == "revision" {print $2}' "$register"; }
 saved_since() { [[ "$(revision)" != "$1" ]]; }
-purchases() { grep -c ^purchase "$preview"; }
+purchases() { grep -c ^purchase "$register"; }
 
 # A snapshot $1 to compare with, once the screen has stopped changing. The app saves before it draws
 # the result, and drawing can be slow without OpenGL.
@@ -294,7 +322,7 @@ about_open() { changed menu && changed register; }
 check_shortcuts() {
   local before count
   await "the register of the $style style was not drawn" drawn
-  cp "$preview" "$tmpdir/original"
+  cp "$register" "$tmpdir/original"
   count=$(purchases)
 
   before=$(revision)
@@ -307,7 +335,7 @@ check_shortcuts() {
   write "shortcut-added"
   look form Ctrl+S
   keys ctrl+s
-  await "Ctrl+S did not save the new purchase" grep -q "shortcut-added" "$preview"
+  await "Ctrl+S did not save the new purchase" grep -q "shortcut-added" "$register"
   await "Ctrl+S did not close the Add form" changed form
   (($(purchases) == count + 1)) || die "Ctrl+N did not add one purchase"
 
@@ -321,15 +349,15 @@ check_shortcuts() {
   keys ctrl+s
   await "Ctrl+S did not save the edit" saved_since "$before"
   await "Ctrl+S did not close the Edit form" changed form
-  grep -Eq "shortcut-added.*revised|revised.*shortcut-added" "$preview" && (($(purchases) == count + 1)) ||
+  grep -Eq "shortcut-added.*revised|revised.*shortcut-added" "$register" && (($(purchases) == count + 1)) ||
     die "Ctrl+E did not edit the selected purchase"
 
   # A change from outside, which a save would overwrite unless it was loaded first.
-  sed -i 's/^budget\t.*/budget\t777700/' "$preview"
+  sed -i 's/^budget\t.*/budget\t777700/' "$register"
   before=$(revision)
   keys ctrl+r ctrl+s
   await "Ctrl+S did not save after Ctrl+R" saved_since "$before"
-  grep -q "^budget[[:space:]]777700$" "$preview" || die "Ctrl+R did not load the changed register"
+  grep -q "^budget[[:space:]]777700$" "$register" || die "Ctrl+R did not load the changed register"
 
   # Save is next to the first entry of the menu.
   look register F10
@@ -363,9 +391,9 @@ check_shortcuts() {
   before=$(revision)
   keys Escape ctrl+s
   await "Ctrl+S did not save after Escape" saved_since "$before"
-  if grep -q "shortcut-cancelled" "$preview"; then die "Escape did not close the Add form"; fi
+  if grep -q "shortcut-cancelled" "$register"; then die "Escape did not close the Add form"; fi
 
-  cp "$tmpdir/original" "$preview"
+  cp "$tmpdir/original" "$register"
   keys ctrl+r
   echo "$case $style $size: Ctrl+N, Ctrl+E, Ctrl+S, Ctrl+R, F1, F10 and Escape work"
 }
@@ -388,10 +416,10 @@ case "$case" in
     keys ctrl+s
     shoot "failed-save-$style"
     keys Return
-    rm "$(dirname "$preview")/.state.ppa.lock"
+    rm "$(dirname "$register")/.state.ppa.lock"
     keys ctrl+s
     shoot "failed-save-$style-retried"
-    grep -q "Bicycle repair kit" "$preview" || die "the second try did not save"
+    grep -q "Bicycle repair kit" "$register" || die "the second try did not save"
     ;;
   actions)
     keys F10
@@ -408,14 +436,14 @@ case "$case" in
     open_menu Down Down; shoot "$style-remove"
     keys Right Return
     shoot "$style-removed"
-    [[ "$(grep -c ^purchase "$preview")" == 14 ]] || die "the purchase was not removed"
+    [[ "$(grep -c ^purchase "$register")" == 14 ]] || die "the purchase was not removed"
     # The other style, then back to the saved name of this one.
     open_menu Down Right Right
     if [[ "$style" == deco ]]; then keys Up; else keys Down; fi
     keys ctrl+s
     sleep 1
     other=$([[ "$style" == deco ]] && echo reactor || echo art-deco-lobby)
-    grep -q "^appearance[[:space:]]$other[[:space:]]" "$preview" || die "the style was not saved"
+    grep -q "^appearance[[:space:]]$other[[:space:]]" "$register" || die "the style was not saved"
     ;;
   files)
     csv="$tmpdir/my backup.csv"
@@ -447,18 +475,18 @@ case "$case" in
     sleep 1
     keys Right Return
     sleep 1
-    [[ "$(grep -c ^purchase "$preview")" == 14 ]] || die "the purchase was not removed"
+    [[ "$(grep -c ^purchase "$register")" == 14 ]] || die "the purchase was not removed"
     open_menu Down Down Right
     shoot "$style-restore"
     keys Right Return
     sleep 1
-    [[ "$(grep -c ^purchase "$preview")" == 15 ]] || die "the backup was not restored"
-    # The preview never writes to the released register, whether it exists or not.
-    released="$HOME/.local/share/ppa/state.ppa"
-    echo "$released" >"$tmpdir/chosen"
+    [[ "$(grep -c ^purchase "$register")" == 15 ]] || die "the backup was not restored"
+    # An export never replaces the register itself.
+    cp "$register" "$tmpdir/before"
+    echo "$register" >"$tmpdir/chosen"
     open_menu Down Right
     shoot "$style-export-refused"
-    [[ ! -e "$released" ]] || die "the released register was written"
+    cmp "$tmpdir/before" "$register" || die "the export replaced the register"
     ;;
   no-items)
     shoot "$style-no-items"
@@ -484,12 +512,12 @@ case "$case" in
     # Discard the form. The same keys again come too early to discard the unsaved purchase as well.
     xdotool key --delay 20 Right Return Right Return
     shoot "$style-close-unsaved"
-    rm "$(dirname "$preview")/.state.ppa.lock"
+    rm "$(dirname "$register")/.state.ppa.lock"
     keys Right Return
     ended
     wait "$app" || die "closing counted as a failure"
     app=""
-    grep -q "Bicycle repair kit" "$preview" || die "the change was not saved"
+    grep -q "Bicycle repair kit" "$register" || die "the change was not saved"
     ;;
   crash-on-close-wayland)
     shoot "startup-$case"
@@ -512,17 +540,13 @@ case "$case" in
   reload-shorter)
     # Scroll away from the selected first item, then reload a register with three items.
     xdotool mousemove 400 300 click --repeat 30 --delay 30 5
-    sed -i '11,$d' "$preview"
+    sed -i '11,$d' "$register"
     keys ctrl+r
     shoot "$case-$style"
     ;;
-  released-register)
-    shoot "startup-$case"
-    [[ ! -e "$HOME/.local/share/ppa" ]] || die "the folder of the released app was created"
-    ;;
   schemes)
     for scheme in "${schemes[@]:1}"; do
-      sed -i "s/^appearance\t.*/appearance\t$saved_style\t$scheme/" "$preview"
+      sed -i "s/^appearance\t.*/appearance\t$saved_style\t$scheme/" "$register"
       keys ctrl+r
       shoot "$style-$scheme-register"
       keys F10
@@ -536,11 +560,11 @@ case "$case" in
     shoot "$style-same-style"
     keys ctrl+s
     sleep 1
-    grep -q "^appearance[[:space:]]$saved_style[[:space:]]${schemes[-2]}$" "$preview" || die "the scheme was not kept"
+    grep -q "^appearance[[:space:]]$saved_style[[:space:]]${schemes[-2]}$" "$register" || die "the scheme was not kept"
     ;;
   damaged-register)
     shoot "startup-$case"
-    [[ "$(cat "$preview")" == "not a register" ]] || die "the damaged register was changed"
+    [[ "$(cat "$register")" == "not a register" ]] || die "the damaged register was changed"
     keys Return
     ended
     if wait "$app"; then die "it reported success"; fi
@@ -548,7 +572,7 @@ case "$case" in
     ;;
   first-start)
     shoot "startup-$case"
-    cmp "$demo" "$preview" || die "the demo register was not created"
+    [[ ! -e "$HOME/.local/share/ppa" ]] || die "the first start wrote something"
     ;;
   *) shoot "startup-$case" ;;
 esac
