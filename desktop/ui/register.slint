@@ -87,8 +87,9 @@ export global App {
     in property <string> status;
     // There are changes that are not in the file.
     in property <bool> unsaved;
-    // The values to sort by, such as "Score ↓1" with the direction and priority of its sort.
+    // The values to sort by. The main sort shows its direction, such as "Score ↓".
     in property <[string]> headings;
+    in property <bool> can-undo-sort;
 
     // The ten actions. Those for one item use the selected one.
     callback open-add();
@@ -104,6 +105,8 @@ export global App {
 
     // An index in `headings`. The same one again reverses the order.
     callback sort-by(heading: int);
+    // Goes back to the order before the last sort-by. Does nothing without one.
+    callback undo-sort();
     // Selects the first item that starts with the characters typed so far. Returns false for a
     // key that is not part of a name. An empty text starts over.
     callback type-to-find(text: string) -> bool;

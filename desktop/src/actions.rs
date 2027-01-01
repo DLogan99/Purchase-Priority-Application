@@ -145,7 +145,25 @@ pub fn connect(window: &AppWindow, mut session: Session) {
                 select_shown(&window, desk);
                 desk.session.sort_by(column);
                 if show(&window, desk) {
-                    say(&window, &sorted(&desk.session, column));
+                    say(&window, &sorted(&desk.session));
+                }
+            }
+        }
+    });
+    // Like `sort-by`, also used from the Sort dialog, so not `in_register`.
+    app.on_undo_sort({
+        let (window, desk) = (window.as_weak(), desk.clone());
+        move || {
+            if let Some(window) = window.upgrade() {
+                let desk = &mut *desk.borrow_mut();
+                // A key can still reach a disabled button.
+                if !desk.session.can_undo_sort() {
+                    return;
+                }
+                select_shown(&window, desk);
+                desk.session.undo_sort();
+                if show(&window, desk) {
+                    say(&window, &sorted(&desk.session));
                 }
             }
         }
@@ -225,8 +243,10 @@ fn again(shown: &str, text: &str) -> SharedString {
 }
 
 /// The order that the register now has, such as "Sorted by score, highest first."
-fn sorted(session: &Session, column: Column) -> String {
-    let down = session.heading(column).contains('↓');
+fn sorted(session: &Session) -> String {
+    let Some((column, down)) = session.main_sort() else {
+        return "Back to ranking order.".into();
+    };
     let (name, up_order, down_order) = match column {
         Column::Id => ("ID", "lowest first", "highest first"),
         Column::Item => ("item", "A to Z", "Z to A"),

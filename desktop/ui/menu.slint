@@ -3,7 +3,7 @@ import { App, Page, Sheet } from "register.slint";
 import { Board, ButtonKeys, DialogButton, SectionTitle, Skin, Spoken } from "dialogs.slint";
 
 component Tiles inherits ButtonKeys {
-    in property <[{ text: string, keys: string }]> tiles;
+    in property <[{ text: string, keys: string, disabled: bool }]> tiles;
     count: root.tiles.length;
     columns: 3;
     vertical-stretch: 0;
@@ -15,6 +15,7 @@ component Tiles inherits ButtonKeys {
         width: self.pitch - 12px;
         text: tile.text;
         keys: tile.keys;
+        enabled: !tile.disabled;
         focused: index == root.current;
         clicked => { root.chosen(index); }
     }
@@ -91,16 +92,19 @@ export component SortSheet inherits Board {
     }
     Tiles {
         label: "Values to sort by";
-        // Eleven headings, so the last place is free for the way out.
+        // Eleven headings, then Undo and the way out.
         tiles: [
             { text: App.headings[0] }, { text: App.headings[1] }, { text: App.headings[2] },
             { text: App.headings[3] }, { text: App.headings[4] }, { text: App.headings[5] },
             { text: App.headings[6] }, { text: App.headings[7] }, { text: App.headings[8] },
-            { text: App.headings[9] }, { text: App.headings[10] }, { text: "Close", keys: "Esc" },
+            { text: App.headings[9] }, { text: App.headings[10] },
+            { text: "Undo sort", disabled: !App.can-undo-sort }, { text: "Close", keys: "Esc" },
         ];
         escaped => { App.sheet = Sheet.none; }
         chosen(index) => {
             if (index == 11) {
+                App.undo-sort();
+            } else if (index == 12) {
                 App.sheet = Sheet.none;
             } else {
                 App.sort-by(index);
