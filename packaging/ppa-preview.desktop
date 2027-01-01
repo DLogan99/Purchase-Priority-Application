@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Purchase Priority Preview
+Comment=Preview of the new interface, with its own register
+Exec=ppa-slint
+Icon=io.github.dlogan99.PurchasePriority.Preview
+StartupWMClass=io.github.dlogan99.PurchasePriority.Preview
+Terminal=false
+Categories=Office;

@@ -1,0 +1,104 @@
+// Data shared by every style. It holds no visual elements: each style owns its whole layout.
+
+export enum Page { register, add, about }
+export enum Style { reactor, deco }
+export enum Verdict { buy, wait, avoid, review }
+
+export struct Item {
+    rank: int,
+    // Rank in Roman numerals, or in digits above 39.
+    numeral: string,
+    name: string,
+    verdict: Verdict,
+    recommendation: string,
+    budget: string,
+    // Why the item has its recommendation.
+    reason: string,
+    price: string,
+    added: string,
+    needed: string,
+    necessity: int,
+    urgency: int,
+    want: int,
+    score: int,
+    // Score as a share of the highest score the current weights allow.
+    level: float,
+    // One sentence for screen readers.
+    spoken: string,
+}
+
+export global App {
+    in-out property <Page> page: Page.register;
+    in-out property <Style> style: Style.reactor;
+
+    in property <[Item]> items;
+    in-out property <int> selected: 0;
+    // First item drawn. Both styles draw only what fits, so long registers stay fast.
+    in-out property <int> first: 0;
+
+    in property <bool> has-budget;
+    in property <string> budget;
+    in property <string> committed;
+    in property <string> remaining;
+    in property <float> remaining-level;
+    in property <string> as-of;
+    in property <int> buy-count;
+    in property <int> wait-count;
+    in property <int> unaffordable-count;
+    in property <int> unpriced-count;
+    in property <int> review-count;
+    in property <int> due-count;
+
+    in-out property <string> message;
+    in-out property <bool> failed;
+
+    callback reload();
+    callback open-add();
+
+    public function switch-style() {
+        root.first = 0;
+        root.style = root.style == Style.reactor ? Style.deco : Style.reactor;
+    }
+    public function select(index: int) {
+        if root.items.length > 0 {
+            root.selected = clamp(index, 0, root.items.length - 1);
+        }
+    }
+}
+
+export global Draft {
+    in-out property <string> name;
+    in-out property <string> price;
+    in-out property <string> url;
+    in-out property <string> days;
+    in-out property <string> lead;
+    in-out property <int> delay;
+    in-out property <bool> alternative;
+    in-out property <[int]> necessity: [0, 0, 0, 0, 0, 0];
+    in-out property <[int]> want: [0, 0, 0, 0, 0, 0];
+    in-out property <int> impact;
+    in-out property <int> price-rating;
+    in-out property <string> error;
+    // Counts rejected saves, so a form can return to the entries even if the error is the same.
+    in property <int> failures;
+
+    // Live result of scoring the draft with the current weights.
+    in property <int> score;
+    in property <float> level;
+    in property <int> urgency;
+    in property <Verdict> verdict;
+    in property <string> recommendation;
+
+    in property <[string]> necessity-names;
+    in property <[string]> want-names;
+    in property <[string]> impact-names;
+    in property <[string]> price-names;
+    in property <[string]> delay-names;
+    // Descriptions by category, then by rating 0-5.
+    in property <[[string]]> necessity-texts;
+    in property <[[string]]> want-texts;
+
+    callback changed-value();
+    callback submit();
+    callback cancel();
+}

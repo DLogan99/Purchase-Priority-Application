@@ -1,0 +1,38 @@
+// Shown when the app cannot start or has stopped. It uses no style and no bundled font.
+import { Button, Palette, TextEdit, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export component ErrorWindow inherits Window {
+    in property <string> heading;
+    in property <string> message;
+    callback dismissed();
+    title: root.heading;
+    icon: @image-url("../../packaging/ppa.svg");
+    background: Palette.background;
+    preferred-width: 560px;
+    preferred-height: 300px;
+
+    VerticalBox {
+        Text {
+            text: root.heading;
+            color: Palette.foreground;
+            font-size: 20px;
+            font-weight: 700;
+        }
+        // Read-only, so that the message can be selected and copied.
+        TextEdit {
+            text: root.message;
+            read-only: true;
+            vertical-stretch: 1;
+        }
+        HorizontalBox {
+            padding: 0px;
+            alignment: end;
+            Button {
+                text: "Close";
+                primary: true;
+                clicked => { root.dismissed(); }
+                init => { self.focus(); }
+            }
+        }
+    }
+}

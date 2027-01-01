@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# Usage: capture-slint-screenshots.sh <AppImage> <output directory>
+# Takes the review screenshots and shows that the app starts in each situation listed below.
+# Each capture re-runs this script as: <tools directory> <output directory> <case> <style> <size> <display>
+# Everything is driven by the keyboard, in a namespace without any network.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+demo="$here/../../desktop/demo.ppa"
+
+if (($# == 2)); then
+  appimage="$(realpath "$1")"
+  mkdir -p "$2"
+  out="$(realpath "$2")"
+  tools="$(mktemp -d)"
+  trap 'rm -rf "$tools"' EXIT
+  cp "$appimage" "$tools/app.AppImage"
+  (cd "$tools" && ./app.AppImage --appimage-extract >/dev/null)
+
+  # Stand-ins for missing libraries and broken graphics drivers. The drivers pass everything else
+  # on to the real library.
+  libraries=/usr/lib/x86_64-linux-gnu
+  mkdir "$tools"/{missing,crash,fail,teardown,keyboard}
+  for name in libGL.so.1 libGL.so libEGL.so.1 libEGL.so; do echo "not a library" >"$tools/missing/$name"; done
+  echo "not a library" >"$tools/keyboard/libxkbcommon-x11.so.0"
+  stand_in() {
+    cp -L "$libraries/$2" "$tools/$1/real-$2"
+    patchelf --set-soname "real-$2" "$tools/$1/real-$2"
+    gcc -shared -fPIC -x c - -x none -o "$tools/$1/$2" \
+      -Wl,--no-as-needed "$tools/$1/real-$2" -Wl,-rpath,"$tools/$1"
+  }
+  echo 'void abort(void); void glXSwapBuffers(void *d, unsigned long w) { abort(); }' | stand_in crash libGL.so.1
+  echo 'static int failed;
+    unsigned eglSwapBuffers(void *d, void *s) { failed = 1; return 0; }
+    int eglGetError(void) { return failed ? 0x300D : 0x3000; }' | stand_in fail libEGL.so.1
+  echo '#include <unistd.h>
+    void abort(void);
+    unsigned eglDestroyContext(void *d, void *c) { write(2, "driver crash\n", 13); abort(); }' | stand_in teardown libEGL.so.1
+
+  display=120
+  while read -r line; do
+    # shellcheck disable=SC2086
+    echo "$tools" "$out" $line $display
+    display=$((display + 1))
+  done <<'CASES' | NO_AT_BRIDGE=1 xargs -n 6 -P 4 timeout -k 5s 100s unshare --user --map-root-user --net bash "$0"
+screens reactor 1600x1000
+screens deco 1600x1000
+screens reactor 1060x540
+screens deco 1060x540
+software reactor 1600x1000
+software deco 1600x1000
+first-start reactor 1060x540
+wayland reactor 1600x1000
+wayland deco 1600x1000
+opengl-missing reactor 1060x540
+opengl-crashes reactor 1060x540
+opengl-fails-wayland reactor 1600x1000
+wayland-unreachable reactor 1060x540
+crash-on-close-wayland reactor 1600x1000
+crash-later reactor 1060x540
+keyboard-library-missing reactor 1060x540
+damaged-register reactor 1060x540
+failed-save reactor 1060x540
+failed-save deco 1060x540
+reload-shorter reactor 1060x540
+reload-shorter deco 1060x540
+no-display reactor 1060x540
+CASES
+  exit
+fi
+
+tools=$1 out=$2 case=$3 style=$4 size=$5
+width=${size%x*} height=${size#*x}
+export DISPLAY=":$6"
+tmpdir="$(mktemp -d)"
+log="$tmpdir/log"
+xserver="" compositor="" app=""
+stop() {
+  for pid in "$app" "$compositor" "$xserver"; do
+    [[ -n "$pid" ]] || continue
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  rm -rf "$tmpdir"
+}
+trap stop EXIT
+die() {
+  echo "$case $style $size: $1" >&2
+  cat "$log" "$tmpdir/compositor" >&2 2>/dev/null || true
+  exit 1
+}
+if (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null; then die "the network is reachable"; fi
+
+# No variable of the host reaches the app: HOME is empty, and only the cases below set more.
+export HOME="$tmpdir/home" TMPDIR="$tmpdir" XDG_RUNTIME_DIR="$tmpdir/run"
+unset XDG_DATA_HOME PPA_DATA_FILE SLINT_BACKEND WAYLAND_DISPLAY
+mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"
+preview="$HOME/.local/share/ppa-preview/state.ppa"
+mkdir -p "$(dirname "$preview")"
+sed "s/^appearance\t.*/appearance\t$([[ "$style" == deco ]] && printf 'art-deco-lobby\tdeco-emerald' || printf 'reactor\tphosphor')/" \
+  "$demo" >"$preview"
+export APPDIR="$tools/squashfs-root"
+run=("$APPDIR/AppRun")
+system=x11 renderer=winit-femtovg
+case "$case" in
+  software) export SLINT_BACKEND=winit-software; renderer=winit-software ;;
+  first-start) rm -r "$HOME/.local"; run=(env APPIMAGE_EXTRACT_AND_RUN=1 "$tools/app.AppImage") ;;
+  wayland) system=wayland ;;
+  opengl-missing) run=(env LD_LIBRARY_PATH="$tools/missing" "${run[@]}"); renderer=winit-software ;;
+  opengl-crashes) run=(env LD_LIBRARY_PATH="$tools/crash" "${run[@]}"); renderer=winit-software ;;
+  opengl-fails-wayland) run=(env LD_LIBRARY_PATH="$tools/fail" "${run[@]}"); system=wayland renderer=winit-software ;;
+  crash-on-close-wayland) run=(env LD_LIBRARY_PATH="$tools/teardown" "${run[@]}"); system=wayland ;;
+  wayland-unreachable) run=(env WAYLAND_DISPLAY=missing "${run[@]}"); renderer=winit-software ;;
+  keyboard-library-missing) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
+  damaged-register) echo "not a register" >"$preview" ;;
+  failed-save) touch "$(dirname "$preview")/.state.ppa.lock" ;;
+esac
+
+if [[ "$case" == no-display ]]; then
+  unset DISPLAY
+  if "${run[@]}" >"$log" 2>&1; then die "it reported success"; fi
+  grep -q "could not start" "$log" || die "it did not say why"
+  echo "$case: $(tail -n 1 "$log")"
+  exit
+fi
+
+[[ ! -e "/tmp/.X$6-lock" ]] || die "display $DISPLAY is already in use"
+Xvfb "$DISPLAY" -screen 0 "${size}x24" -nolisten tcp -noreset >"$log" 2>&1 &
+xserver=$!
+for _ in {1..100}; do
+  xdotool getmouselocation >/dev/null 2>&1 && break
+  sleep 0.1
+done
+xdotool getmouselocation >/dev/null 2>&1 || die "Xvfb not ready"
+
+window() {
+  for _ in {1..150}; do
+    wid=$(xdotool search --onlyvisible "$1" "$2" 2>/dev/null | head -n 1) || true
+    [[ -n "$wid" ]] && break
+    sleep 0.1
+  done
+  [[ -n "$wid" ]] || die "no window with $1 $2 appeared"
+  # There is no window manager, so place, size and focus the window directly.
+  xdotool windowmove "$wid" 0 0 windowsize "$wid" "$width" "$height"
+  sleep 1
+  xdotool windowfocus "$wid" mousemove "$((width - 1))" "$((height - 1))"
+}
+if [[ "$system" == wayland ]]; then
+  # A Wayland compositor that draws into the X server.
+  weston --backend=x11-backend.so --use-pixman --width="$width" --height="$height" \
+    --socket=wayland-ppa --idle-time=0 >>"$tmpdir/compositor" 2>&1 &
+  compositor=$!
+  window --class '^Weston Compositor'
+  run=(env WAYLAND_DISPLAY=wayland-ppa "${run[@]}")
+fi
+
+"${run[@]}" >>"$log" 2>&1 &
+app=$!
+# The app writes this line only once its window has worked for a second.
+for _ in {1..300}; do
+  grep -q "^ppa-slint .*window system" "$log" && break
+  kill -0 "$app" 2>/dev/null || die "application exited early"
+  sleep 0.1
+done
+grep -q "^ppa-slint .*window system $system, renderer $renderer$" "$log" || die "expected $system with $renderer"
+echo "$case $style $size: $(grep "window system" "$log")"
+if [[ "$system" == x11 ]]; then window --name '^Purchase Priority'; fi
+
+keys() { xdotool key --delay 60 "$@"; }
+write() { xdotool type --delay 40 "$1"; }
+shoot() {
+  sleep 1
+  kill -0 "$app" 2>/dev/null || die "application exited early"
+  import -window root "$out/$1-$size.png"
+}
+ended() {
+  for _ in {1..150}; do
+    kill -0 "$app" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  import -window root "$out/problem-$case.png"
+  die "the app is still running"
+}
+
+case "$case" in
+  screens | software | wayland)
+    prefix="$style"
+    [[ "$case" == screens ]] || prefix="$case-$style"
+    shoot "$prefix-register"
+    keys ctrl+n
+    write "Bicycle repair kit"
+    if [[ "$style" == reactor ]]; then
+      keys Tab; write "48.50"
+      keys Tab Tab; write "9"
+      keys Tab BackSpace; write "3"
+      # Alternative, then the transport dial and the hobby dial.
+      keys Tab Tab Tab Tab 4 Tab Tab Tab Tab 3 Tab 2
+      shoot "$prefix-add"
+    else
+      keys Tab; write "48.50"
+      keys Tab; write "9"
+      keys Tab BackSpace; write "3"
+      shoot "$prefix-add"
+      # Back is disabled on the first page, so the next stops are the link and Next.
+      keys Tab Tab Return
+      keys Tab Tab 4 Tab 1
+      shoot "$prefix-add-necessity"
+    fi
+    keys Escape
+    keys F1
+    shoot "$prefix-about"
+    ;;
+  failed-save)
+    keys ctrl+n
+    write "Bicycle repair kit"
+    keys ctrl+s
+    shoot "failed-save-$style"
+    ;;
+  crash-on-close-wayland)
+    shoot "startup-$case"
+    # The close button that the app draws itself. This Weston only follows relative movement, so
+    # start from the corner, where both pointers agree.
+    xdotool mousemove 0 0
+    sleep 1
+    xdotool mousemove 1384 220
+    sleep 1
+    xdotool click 1
+    ended
+    wait "$app" || die "closing counted as a failure"
+    app=""
+    grep -q "driver crash" "$log" || die "the driver did not crash"
+    [[ "$(grep -c "window system" "$log")" == 1 ]] || die "the app opened again"
+    ;;
+  crash-later)
+    kill -ABRT "$(pgrep -P "$app")"
+    window --name '^Purchase Priority stopped$'
+    shoot "startup-$case"
+    keys Return
+    ended
+    if wait "$app"; then die "it reported success"; fi
+    app=""
+    ;;
+  reload-shorter)
+    # Scroll away from the selected first item, then reload a register with three items.
+    xdotool mousemove 400 300 click --repeat 30 --delay 30 5
+    sed -i '11,$d' "$preview"
+    keys ctrl+r
+    shoot "$case-$style"
+    ;;
+  damaged-register)
+    shoot "startup-$case"
+    [[ "$(cat "$preview")" == "not a register" ]] || die "the damaged register was changed"
+    keys Return
+    ended
+    if wait "$app"; then die "it reported success"; fi
+    app=""
+    ;;
+  first-start)
+    shoot "startup-$case"
+    cmp "$demo" "$preview" || die "the demo register was not created"
+    ;;
+  *) shoot "startup-$case" ;;
+esac

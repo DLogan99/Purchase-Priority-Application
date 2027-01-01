@@ -1,0 +1,22 @@
+PPA	8
+weights	50	30	20
+budget	120000
+as_of	2026-12-31
+revision	0
+follow_today	false
+appearance	reactor	phosphor
+purchase	1	Winter tyres	0,0,5,0,0,0	0,0,0,0,0,0	5	false	2026-12-20	14	3	42000	-	-	-	-	-	-	-
+purchase	2	Laptop battery	0,0,0,4,0,0	0,3,0,0,0,0	4	false	2026-12-18	20	4	6400	-	-	-	-	-	-	-
+purchase	3	First aid restock	0,4,0,0,2,0	0,0,0,0,0,0	3	false	2026-12-22	18	2	3850	-	-	-	-	-	-	-
+purchase	4	Transit pass	0,0,4,0,0,0	0,2,0,0,0,0	4	true	2026-12-28	4	1	8500	-	-	-	-	-	-	-
+purchase	5	Kitchen tap repair	0,0,0,0,4,0	0,2,1,0,0,0	3	false	2026-12-15	45	5	14500	-	-	-	-	-	-	-
+purchase	6	Work boots	0,4,0,2,0,0	0,0,2,0,0,0	2	true	2026-12-10	60	4	16800	-	-	-	-	-	-	-
+purchase	7	Standing desk	0,0,0,4,0,0	0,0,4,0,0,0	1	true	2026-12-05	-	0	64900	-	-	-	-	-	-	-
+purchase	8	Water filter	3,0,0,0,0,0	0,0,2,0,0,0	2	true	2026-12-21	40	2	-	-	-	-	-	-	-	-
+purchase	9	Desk lamp	0,0,0,2,0,0	0,4,2,0,0,0	0	true	2026-12-25	30	0	6400	-	-	-	-	-	-	-
+purchase	10	Noise-cancelling headphones	0,0,0,2,0,0	5,0,3,0,0,0	0	true	2026-11-30	-	0	27900	-	-	-	-	-	-	-
+purchase	11	Rust programming course	0,0,0,1,0,0	3,0,0,5,0,0	0	false	2026-12-02	-	0	8900	-	-	-	-	-	-	-
+purchase	12	Espresso grinder	0,0,0,0,0,0	5,3,0,0,0,0	0	true	2026-12-12	-	0	21000	-	-	-	-	-	-	-
+purchase	13	Museum membership	0,0,0,0,0,0	3,0,0,4,4,0	1	true	2026-12-27	25	1	9500	-	-	-	-	-	-	-
+purchase	14	Extended warranty	0,0,0,0,0,0	0,0,0,0,0,0	2	true	2026-12-29	30	0	7900	-	-	-	-	-	-	-
+purchase	15	Novelty phone case	0,0,0,0,0,0	0,0,0,0,0,0	0	true	2026-12-30	-	0	1900	-	-	-	-	-	-	-
