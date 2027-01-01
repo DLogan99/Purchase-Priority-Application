@@ -5,7 +5,7 @@ use std::{
     fs::{self, DirBuilder, OpenOptions},
     io::{ErrorKind, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 const DEMO: &str = include_str!("../demo.ppa");
@@ -43,12 +43,16 @@ fn create_demo(path: &Path) -> std::io::Result<()> {
     if fs::symlink_metadata(path).is_ok() {
         return Ok(());
     }
-    refuse_released(path).map_err(std::io::Error::other)?;
     let folder = path.parent().unwrap_or(Path::new("/"));
+    if !apart_from_released(folder) {
+        let error = "this folder belongs to the released application";
+        return Err(std::io::Error::other(error));
+    }
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(folder)?;
+    refuse_released(path).map_err(std::io::Error::other)?;
     let temporary = folder.join(format!(".demo.{}.tmp", std::process::id()));
     let mut file = OpenOptions::new()
         .write(true)
@@ -67,6 +71,26 @@ fn create_demo(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Creating `folder` also creates its missing parents. None of them may be the released app's.
+fn apart_from_released(folder: &Path) -> bool {
+    // Where a path leads once its missing folders exist. None if it goes back up through one.
+    let resolve = |path: &Path| {
+        let (real, existing) = path
+            .ancestors()
+            .find_map(|existing| Some((existing.canonicalize().ok()?, existing)))?;
+        let missing = path.strip_prefix(existing).ok()?;
+        let plain = missing
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+        plain.then(|| real.join(missing))
+    };
+    resolve(folder).is_some_and(|folder| {
+        data_folders()
+            .filter_map(|data| resolve(&data.join("ppa")))
+            .all(|released| !folder.starts_with(released))
+    })
+}
+
 /// Until the switch to Slint, the register of the released app is off limits, under any name.
 pub fn refuse_released(path: &Path) -> Result<(), String> {
     // The file may not exist yet, so its folder also counts.
@@ -77,10 +101,14 @@ pub fn refuse_released(path: &Path) -> Result<(), String> {
             Some(parent.join(path.file_name()?))
         })
     };
+    // Saving would create a missing folder, and that could be the released app's.
+    let Some(real) = resolve(path) else {
+        return Err(format!("The folder of {} does not exist.", path.display()));
+    };
     let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
     for released in data_folders().map(|folder| folder.join("ppa/state.ppa")) {
         if path == released
-            || resolve(path).is_some_and(|p| Some(p) == resolve(&released))
+            || resolve(&released).is_some_and(|released| released == real)
             || identity(path).is_some_and(|i| Some(i) == identity(&released))
         {
             return Err(format!(

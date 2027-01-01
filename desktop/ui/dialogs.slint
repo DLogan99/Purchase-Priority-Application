@@ -278,7 +278,10 @@ export component ButtonKeys inherits FocusScope {
     }
     key-pressed(event) => {
         if (event.text == Key.Return || event.text == Key.Space) {
-            root.chosen(root.current);
+            // A key that is still held from before must not choose anything here.
+            if (!event.repeat) {
+                root.chosen(root.current);
+            }
         } else if (event.text == Key.Escape) {
             root.escaped();
         } else if (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) {

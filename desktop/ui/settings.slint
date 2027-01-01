@@ -255,8 +255,11 @@ export component SettingsSheet inherits FocusScope {
                     options: Prefs.style-names;
                     value: Prefs.style;
                     picked(value) => {
-                        Prefs.style = value;
-                        Prefs.style-picked();
+                        // Picking the same style again keeps its colour scheme.
+                        if (value != Prefs.style) {
+                            Prefs.style = value;
+                            Prefs.style-picked();
+                        }
                     }
                     init => { self.focus(); }
                 }

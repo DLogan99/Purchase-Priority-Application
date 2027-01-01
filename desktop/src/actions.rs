@@ -16,7 +16,7 @@ use purchase_priority::{
 };
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     mem,
     path::Path,
     rc::{Rc, Weak},
@@ -50,6 +50,11 @@ struct Desk {
     /// The start of an item name, and when its last character was typed.
     find: (String, Instant),
     this: Weak<RefCell<Desk>>,
+}
+
+thread_local! {
+    /// When the open message or question appeared.
+    static ASKED_AT: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 type Action = fn(&AppWindow, &mut Desk);
@@ -155,7 +160,7 @@ pub fn connect(window: &AppWindow, mut session: Session) {
     window.global::<Ask>().on_answer({
         let (window, desk) = (window.as_weak(), desk.clone());
         move |index| {
-            if let Some(window) = window.upgrade() {
+            if let Some(window) = window.upgrade().filter(|_| !just_asked()) {
                 answer(&window, &mut desk.borrow_mut(), index);
             }
         }
@@ -209,6 +214,14 @@ fn open_ask(window: &AppWindow, title: &str, text: &str, answers: &[&str]) {
     // One question can follow another while the dialog stays open.
     ask.set_current(0);
     ask.set_open(true);
+    ASKED_AT.set(Some(Instant::now()));
+}
+
+/// The second click of a double-click, or a key pressed too early, must not answer a question that
+/// nobody has read.
+fn just_asked() -> bool {
+    const TO_READ: Duration = Duration::from_millis(500);
+    ASKED_AT.get().is_some_and(|at| at.elapsed() < TO_READ)
 }
 
 /// Show a message. It never takes the place of a question that is still open.
@@ -518,6 +531,14 @@ fn choose_file(window: &AppWindow, desk: &mut Desk, purpose: Purpose) {
         };
         let desk = &mut *desk.borrow_mut();
         if !matches!(desk.asked, Asked::File(n) if n == number) {
+            if let Ok(Some(_)) = file {
+                let done = match purpose {
+                    Purpose::Export => "exported",
+                    Purpose::Restore => "restored",
+                };
+                let text = format!("You stopped waiting, so nothing was {done}.");
+                message(&window, purpose.title(), &text);
+            }
             return;
         }
         desk.asked = Asked::Nothing;
@@ -614,7 +635,7 @@ fn type_to_find(window: &AppWindow, desk: &mut Desk, text: &str) -> bool {
 fn close(window: &AppWindow, desk: &mut Desk) -> CloseRequestResponse {
     let question = window.global::<Ask>();
     if question.get_open() {
-        if !matches!(desk.asked, Asked::Nothing) {
+        if !matches!(desk.asked, Asked::Nothing) || just_asked() {
             return CloseRequestResponse::KeepWindowShown;
         }
         question.set_open(false);
