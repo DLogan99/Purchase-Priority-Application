@@ -442,10 +442,11 @@ export component DecoRegister inherits Rectangle {
                 }
                 // A failure takes the place of the title, because the line below is too narrow for it.
                 if App.searching: VerticalLayout {
-                    y: 6px * root.zoom;
+                    // Clear of the bulbs, which have a rail in the light scheme.
+                    y: 4px * root.zoom;
                     width: parent.width - 480px * root.zoom;
-                    height: 48px * root.zoom;
-                    spacing: 4px * root.zoom;
+                    height: 46px * root.zoom;
+                    spacing: 3px * root.zoom;
                     HorizontalLayout {
                         spacing: 8px * root.zoom;
                         Text {
