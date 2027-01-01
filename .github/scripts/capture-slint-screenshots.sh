@@ -282,7 +282,7 @@ settled() {
   sleep 0.5
   same "$1"
 }
-look() { await "the screen did not settle" settled "$1"; }
+look() { await "$2: the screen did not settle first" settled "$1"; }
 about_open() { changed menu && changed register; }
 
 # Every shortcut, each with a result that only it can give. Nearly all end in a save, which always
@@ -297,22 +297,22 @@ check_shortcuts() {
   keys ctrl+s
   await "Ctrl+S did not save the register" saved_since "$before"
 
-  look register
+  look register Ctrl+N
   keys ctrl+n
   await "Ctrl+N did not open the Add form" changed register
   write "shortcut-added"
-  look form
+  look form Ctrl+S
   keys ctrl+s
   await "Ctrl+S did not save the new purchase" grep -q "shortcut-added" "$preview"
   await "Ctrl+S did not close the Add form" changed form
   (($(purchases) == count + 1)) || die "Ctrl+N did not add one purchase"
 
   # The new purchase is selected.
-  look register
+  look register Ctrl+E
   keys ctrl+e
   await "Ctrl+E did not open the Edit form" changed register
   write "revised"
-  look form
+  look form Ctrl+S
   before=$(revision)
   keys ctrl+s
   await "Ctrl+S did not save the edit" saved_since "$before"
@@ -328,23 +328,23 @@ check_shortcuts() {
   grep -q "^budget[[:space:]]777700$" "$preview" || die "Ctrl+R did not load the changed register"
 
   # Save is next to the first entry of the menu.
-  look register
+  look register F10
   keys F10
   await "F10 did not open the menu" changed register
-  look menu
+  look menu F10
   before=$(revision)
   keys Right Return
   await "F10 did not open a menu that can save" saved_since "$before"
-  await "the menu did not close" changed menu
+  await "F10: the menu did not close after Save" changed menu
 
   # The About screen, first from the menu, then with its own key. Escape leaves it.
-  look register
+  look register F10
   keys F10
   await "F10 did not open the menu again" changed register
-  look menu
+  look menu F10
   keys Down Down Right Right Return
   await "F10 did not open a menu with About" about_open
-  look about
+  look about F1
   keys Escape
   await "Escape did not leave the About screen" same register
   keys F1
