@@ -336,24 +336,23 @@ export component ReactorAdd inherits Rectangle {
                         }
                     }
                     // What the edit does to the score. The one before is also marked on the dial.
-                    if Draft.editing: Rectangle {
-                        // Very high scores need a line each.
-                        property <bool> two-lines: was.preferred-width + change.preferred-width > self.width;
-                        height: was.preferred-height + (self.two-lines ? change.preferred-height : 0px);
+                    if Draft.editing: HorizontalLayout {
+                        property <string> was: "BEFORE " + root.before.score;
+                        property <string> change: root.change == 0 ? "NO CHANGE" : "CHANGE " + (root.change > 0 ? "+" : "") + root.change;
+                        // Very high scores get smaller letters, so that both fit in full.
+                        property <float> fit: min(1, (root.large ? 33 : 27) / (self.was + self.change).character-count);
+                        property <length> size: (root.large ? 18px : 14px) * self.fit;
                         vertical-stretch: 0;
                         accessible-role: AccessibleRole.text;
                         accessible-label: "Score before " + root.before.score + ", change " + root.change;
-                        was := Label {
-                            x: 0;
-                            y: 0;
-                            text: "BEFORE " + root.before.score;
-                            font-size: root.large ? 18px : 14px;
+                        Label {
+                            horizontal-stretch: 1;
+                            text: parent.was;
+                            font-size: parent.size;
                         }
-                        change := Label {
-                            x: parent.two-lines ? 0px : parent.width - self.width;
-                            y: parent.height - self.height;
-                            text: root.change == 0 ? "NO CHANGE" : "CHANGE " + (root.change > 0 ? "+" : "") + root.change;
-                            font-size: root.large ? 18px : 14px;
+                        Label {
+                            text: parent.change;
+                            font-size: parent.size;
                             color: root.change == 0 ? Steel.tone.muted : root.change > 0 ? Steel.green : Steel.red;
                         }
                     }
