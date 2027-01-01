@@ -318,7 +318,7 @@ export component SettingsSheet inherits FocusScope {
                 text: Prefs.error == "" ? "Applied settings are saved automatically." : Prefs.error;
                 color: Prefs.error == "" ? Skin.palette.muted : Skin.palette.danger;
                 wrap: word-wrap;
-                accessible-live-region: AccessibleLiveness.assertive;
+                accessible-live-region: Prefs.error == "" ? AccessibleLiveness.off : AccessibleLiveness.assertive;
             }
             DialogButton {
                 takes-focus: true;

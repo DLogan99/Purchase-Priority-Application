@@ -30,9 +30,25 @@ export component AppWindow inherits Window {
     // styles and the other dialogs take it back themselves.
     property <bool> asking: Ask.open;
     changed asking => {
+        self.settle();
         if (!self.asking && App.page == Page.about) {
             shortcuts.focus();
         }
+    }
+
+    property <Page> page: App.page;
+    property <Sheet> sheet: App.sheet;
+    changed page => { self.settle(); }
+    changed sheet => { self.settle(); }
+    function settle() {
+        settling.running = true;
+        // Starts over if it was running already.
+        settling.restart();
+    }
+    settling := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => { self.running = false; }
     }
 
     // Unhandled keys bubble up to this scope from whichever control has focus.
@@ -109,5 +125,12 @@ export component AppWindow inherits Window {
         if App.sheet == Sheet.settings: SettingsSheet { }
         if App.sheet == Sheet.details: DetailsSheet { }
         if Ask.open: AskDialog { }
+
+        // The second click of a double-click belongs to what was there before, not to what has
+        // just appeared in its place. Only the mouse waits: the keyboard goes on.
+        TouchArea {
+            enabled: settling.running;
+            scroll-event => { accept }
+        }
     }
 }
