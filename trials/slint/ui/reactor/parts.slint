@@ -32,6 +32,7 @@ export global Steel {
 // Lettering that screen readers skip, because the control around it carries the label.
 export component Label inherits Text {
     accessible-role: AccessibleRole.none;
+    accessible-label: "";
     font-family: Steel.label;
     font-size: 13px;
     font-weight: 600;
@@ -539,6 +540,7 @@ export component Selector inherits Rectangle {
     accessible-role: AccessibleRole.spinbox;
     accessible-label: root.label + ": " + root.options[root.value];
     accessible-value: root.value;
+    accessible-value-minimum: 0;
     accessible-value-maximum: root.options.length - 1;
     accessible-action-increment => { root.set(root.value + 1); }
     accessible-action-decrement => { root.set(root.value - 1); }

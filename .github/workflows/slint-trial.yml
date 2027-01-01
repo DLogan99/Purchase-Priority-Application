@@ -86,12 +86,17 @@ jobs:
       - name: Install packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig1 libxkbcommon-x11-0 desktop-file-utils
+          sudo apt-get install -y libfontconfig1 libxkbcommon-x11-0 desktop-file-utils \
+            xvfb xdotool imagemagick libgl1-mesa-dri libegl1 libgl1
       - name: Bundle offline AppImage
         run: |
           chmod +x dist/ppa-slint-trial
           bash trials/slint/build-appimage.sh dist/ppa-slint-trial dist/appimage
           ls -l dist/appimage
+      - name: Run the AppImage without a network
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: bash trials/slint/capture-screenshots.sh dist/appimage/*.AppImage dist/check
       - uses: actions/upload-artifact@v4
         with:
           name: ppa-slint-trial-x86_64

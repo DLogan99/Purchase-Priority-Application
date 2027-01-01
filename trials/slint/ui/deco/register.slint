@@ -40,7 +40,7 @@ component Plaque inherits Rectangle {
         Text {
             text: root.item.numeral;
             font-family: Gilt.display;
-            font-size: root.item.numeral.character-count > 5 ? 11px
+            font-size: root.item.numeral.character-count > 5 || root.item.rank > 99 ? 11px
                 : root.item.numeral.character-count > 3 ? 14px : root.large ? 21px : 18px;
             color: Gilt.cream;
             accessible-role: AccessibleRole.none;
@@ -136,7 +136,19 @@ export component DecoRegister inherits Rectangle {
                 fill: @linear-gradient(180deg, #2a251b 0%, #15120ef0 100%);
                 stroke-width: 2px;
             }
-            Text {
+            // A failure takes the place of the title, because the foyer is too narrow for it.
+            if App.failed: Words {
+                y: root.large ? 16px : 9px;
+                width: parent.width - (root.large ? 700px : 480px);
+                height: root.large ? 64px : 44px;
+                text: App.message;
+                font-size: root.large ? 20px : 15px;
+                color: Gilt.rose;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            if !App.failed: Text {
                 y: root.large ? 16px : 9px;
                 text: "Purchase Priority";
                 font-family: Gilt.display;

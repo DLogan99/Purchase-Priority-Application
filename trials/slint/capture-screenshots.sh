@@ -24,6 +24,8 @@ fi
 style=$3 width=$4 height=$5
 export DISPLAY=":$6"
 tmpdir="$(mktemp -d)"
+# An AppImage unpacks itself here, so parallel captures do not share a copy.
+export TMPDIR="$tmpdir"
 xserver="" app=""
 stop() {
   for pid in "$app" "$xserver"; do
