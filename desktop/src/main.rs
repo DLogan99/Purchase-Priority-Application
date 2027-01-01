@@ -8,10 +8,10 @@ mod view;
 
 slint::include_modules!();
 
-use purchase_priority::{files, integration, session::Session};
+use purchase_priority::{files, integration, session::Session, storage};
 use slint::{CloseRequestResponse, ComponentHandle};
 use startup::Outcome;
-use std::{process::ExitCode, time::Duration};
+use std::{fs::File, io::ErrorKind, process::ExitCode, time::Duration};
 
 fn main() -> ExitCode {
     startup::run(app)
@@ -46,6 +46,23 @@ fn open() -> Result<Session, String> {
         Ok(session)
     };
     open().map_err(|error: String| {
+        // This also covers a folder that may not be entered.
+        if File::open(&path).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+            return format!(
+                "Your account does not have permission to open the register.\n\n\
+                 The register was not changed. It is this file:\n{}\n\n\
+                 In your file manager, open Properties, then Permissions. Allow your account to \
+                 read and write this file, and to open the folder it is in. Then start Purchase \
+                 Priority again. If you cannot change them, ask the computer's administrator.",
+                path.display()
+            );
+        }
+        if error == storage::NEWER_VERSION {
+            return format!(
+                "{error}\n\nThe register was not changed. It is this file:\n{}",
+                path.display()
+            );
+        }
         if path.symlink_metadata().is_err() {
             return error;
         }
