@@ -135,10 +135,9 @@ case "$case" in
   opengl-fails-wayland) run=(env LD_LIBRARY_PATH="$tools/fail" "${run[@]}"); system=wayland renderer=winit-software ;;
   crash-on-close-wayland) run=(env LD_LIBRARY_PATH="$tools/teardown" "${run[@]}"); system=wayland ;;
   wayland-unreachable) run=(env WAYLAND_DISPLAY=missing "${run[@]}"); renderer=winit-software ;;
-  keyboard-library-missing) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
+  # The file chooser must not inherit the keyboard libraries of the AppImage.
+  keyboard-library-missing | files) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
   damaged-register) echo "not a register" >"$preview" ;;
-  # As on a system that needs the keyboard libraries of the AppImage.
-  files) run=(env PPA_SLINT_CHILD=winit-femtovg LD_LIBRARY_PATH="$APPDIR/usr/lib/keyboard" "${run[@]}") ;;
   no-items) sed -i '/^purchase\t/d' "$preview" ;;
   many-items)
     awk -F '\t' -v OFS='\t' '
@@ -334,6 +333,10 @@ case "$case" in
     close_button
     shoot "$style-close-unsaved"
     rm "$(dirname "$preview")/.state.ppa.lock"
+    # This Weston gives the keyboard to the title bar that was clicked, so click the dialog itself.
+    xdotool mousemove 640 500
+    sleep 1
+    xdotool click 1
     keys Right Right Return
     ended
     wait "$app" || die "closing counted as a failure"
