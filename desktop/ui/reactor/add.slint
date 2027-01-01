@@ -1,6 +1,6 @@
 // Reactor Add form: a commissioning desk. Everything is on one panel, with rotary selectors
 // for the ratings and a live gauge showing the score the entries would produce.
-import { App, Ask, Draft } from "../register.slint";
+import { App, Ask, Draft, Item } from "../register.slint";
 import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, Knob, Entry, Selector, PushButton } from "parts.slint";
 
 component KnobBank inherits Plate {
@@ -10,6 +10,8 @@ component KnobBank inherits Plate {
     in property <color> tint;
     in property <string> intro;
     in property <bool> large;
+    // Mark the saved position of every knob.
+    in property <bool> mark;
     property <int> active: -1;
     callback turned(category: int, value: int);
 
@@ -27,6 +29,11 @@ component KnobBank inherits Plate {
         tint: root.tint;
         value: root.values[i];
         meaning: root.texts[i][root.values[i]];
+        init => {
+            if (root.mark) {
+                self.saved = root.values[i];
+            }
+        }
         focused => { root.active = i; }
         picked(value) => {
             root.active = i;
@@ -40,13 +47,13 @@ component KnobBank inherits Plate {
         width: parent.width - 28px;
         height: root.large ? 30px : 22px;
         border-radius: 2px;
-        background: Steel.well;
+        background: Steel.tone.well;
         Label {
             x: 8px;
             width: parent.width - 16px;
             letter-spacing: 0px;
             font-size: root.large ? 19px : 15px;
-            color: root.active < 0 ? Steel.muted : root.tint;
+            color: root.active < 0 ? Steel.tone.muted : root.tint;
             text: root.active < 0
                 ? root.intro
                 : root.names[root.active] + " " + root.values[root.active] + ": " + root.texts[root.active][root.values[root.active]];
@@ -56,6 +63,7 @@ component KnobBank inherits Plate {
 
 component Toggle inherits Rectangle {
     in property <string> label;
+    in property <bool> large;
     in-out property <bool> on;
     callback flipped();
     height: 34px;
@@ -68,23 +76,23 @@ component Toggle inherits Rectangle {
     accessible-action-default => { root.flipped(); }
     border-radius: 5px;
     border-width: 2px;
-    border-color: scope.has-focus ? Steel.bright : transparent;
-    background: scope.has-focus ? #2c3d25 : transparent;
+    border-color: scope.has-focus ? Steel.tone.bright : transparent;
+    background: scope.has-focus ? Steel.tone.chosen : transparent;
     slot := Rectangle {
         x: 5px;
         width: 44px;
         height: 20px;
         border-radius: 10px;
-        background: Steel.well;
+        background: Steel.tone.well;
         border-width: 1px;
-        border-color: #3c4f36;
+        border-color: Steel.tone.edge;
         Rectangle {
             x: root.on ? 23px : 1px;
             animate x { duration: 100ms; }
             width: 20px;
             height: 18px;
             border-radius: 9px;
-            background: @linear-gradient(180deg, #a3b598 0%, #4d5f46 100%);
+            background: @linear-gradient(180deg, Steel.tone.metal-top.brighter(30%) 0%, Steel.tone.metal-mid 100%);
         }
     }
     Label {
@@ -92,8 +100,8 @@ component Toggle inherits Rectangle {
         width: parent.width - 62px;
         text: root.label + (root.on ? ": YES" : ": NO");
         letter-spacing: 0px;
-        font-size: 15px;
-        color: root.on ? Steel.green : Steel.muted;
+        font-size: root.large ? 18px : 15px;
+        color: root.on ? Steel.green : Steel.tone.muted;
     }
     TouchArea {
         clicked => {
@@ -113,9 +121,37 @@ component Toggle inherits Rectangle {
     }
 }
 
+// Hangs on the console while a saved item is open: what it is, between warning stripes.
+component ServiceTag inherits Rectangle {
+    in property <Item> item;
+    in property <bool> large;
+    width: facts.preferred-width + 2 * 62px;
+    border-radius: 3px;
+    background: Steel.tone.accent-mid;
+    for side in 2: Path {
+        x: side == 0 ? 8px : parent.width - self.width - 8px;
+        width: 46px;
+        height: parent.height - 10px;
+        viewbox-width: 46;
+        viewbox-height: 24;
+        fit: ImageFit.fill;
+        fill: Steel.tone.on-accent;
+        commands: "M 0 24 L 8 0 L 16 0 L 8 24 Z M 15 24 L 23 0 L 31 0 L 23 24 Z M 30 24 L 38 0 L 46 0 L 38 24 Z";
+    }
+    facts := Spoken {
+        text: "ID " + root.item.id + "     RANK " + root.item.rank + "     ADDED " + root.item.added + "     SCORE " + root.item.score;
+        font-size: root.large ? 18px : 15px;
+        overflow: clip;
+        color: Steel.tone.on-accent;
+    }
+}
+
 export component ReactorAdd inherits Rectangle {
-    property <bool> large: root.height > 760px && root.width > 1300px;
-    background: @linear-gradient(180deg, #141c14 0%, Steel.room 60%);
+    property <bool> large: root.height > 900px && root.width > 1400px;
+    // The item as it was saved. Only the Edit form has one.
+    property <Item> saved: App.items[App.selected];
+    property <int> change: Draft.score - root.saved.score;
+    background: @linear-gradient(180deg, Steel.tone.room-top 0%, Steel.tone.room 60%);
 
     VerticalLayout {
         x: 0;
@@ -129,15 +165,24 @@ export component ReactorAdd inherits Rectangle {
             height: root.large ? 46px : 34px;
             spacing: 8px;
             Spoken {
-                horizontal-stretch: 1;
                 text: Draft.editing ? "EDIT ITEM" : "ADD ITEM";
                 font-size: root.large ? 28px : 20px;
                 letter-spacing: 2px;
-                color: Steel.bright;
+                color: Steel.tone.bright;
                 vertical-alignment: center;
             }
+            Rectangle {
+                horizontal-stretch: 1;
+                if Draft.editing: ServiceTag {
+                    x: 12px;
+                    height: root.large ? 36px : 28px;
+                    item: root.saved;
+                    large: root.large;
+                }
+            }
             Spoken {
-                text: "TAB MOVES   ARROWS OR 0-5 TURN A DIAL";
+                text: (Draft.editing ? "RINGS MARK SAVED SETTINGS" : "TAB MOVES") + "   ARROWS OR 0-5 TURN A DIAL";
+                font-size: root.large ? 16px : 13px;
                 vertical-alignment: center;
             }
         }
@@ -196,6 +241,7 @@ export component ReactorAdd inherits Rectangle {
                         edited => { Draft.changed-value(); }
                     }
                     Toggle {
+                        large: root.large;
                         label: "Alternative exists";
                         on: Draft.alternative;
                         flipped => {
@@ -226,6 +272,7 @@ export component ReactorAdd inherits Rectangle {
                     values: Draft.necessity;
                     tint: Steel.green;
                     large: root.large;
+                    mark: Draft.editing;
                     turned(i, value) => {
                         Draft.necessity[i] = value;
                         Draft.changed-value();
@@ -241,6 +288,7 @@ export component ReactorAdd inherits Rectangle {
                     values: Draft.want;
                     tint: Steel.blue;
                     large: root.large;
+                    mark: Draft.editing;
                     turned(i, value) => {
                         Draft.want[i] = value;
                         Draft.changed-value();
@@ -256,8 +304,9 @@ export component ReactorAdd inherits Rectangle {
                     padding-top: root.large ? 34px : 28px;
                     spacing: root.large ? 28px : 7px;
                     Gauge {
-                        height: self.width * 0.58;
+                        height: self.width * 0.63;
                         level: Draft.level;
+                        mark: Draft.editing ? root.saved.level : -1;
                         caption: "% OF TOP SCORE";
                     }
                     HorizontalLayout {
@@ -283,6 +332,22 @@ export component ReactorAdd inherits Rectangle {
                             vertical-alignment: center;
                             font-size: root.large ? 22px : 17px;
                             color: Steel.lamp(Draft.verdict);
+                        }
+                    }
+                    // What the edit does to the score. The saved one is also marked on the dial.
+                    if Draft.editing: HorizontalLayout {
+                        vertical-stretch: 0;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: "Saved score " + root.saved.score + ", change " + root.change;
+                        Label {
+                            horizontal-stretch: 1;
+                            text: "SAVED " + root.saved.score;
+                            font-size: root.large ? 18px : 14px;
+                        }
+                        Label {
+                            text: root.change == 0 ? "NO CHANGE" : "CHANGE " + (root.change > 0 ? "+" : "") + root.change;
+                            font-size: root.large ? 18px : 14px;
+                            color: root.change == 0 ? Steel.tone.muted : root.change > 0 ? Steel.green : Steel.red;
                         }
                     }
                     Selector {
@@ -333,15 +398,15 @@ export component ReactorAdd inherits Rectangle {
         }
         Rectangle {
             height: 24px;
-            background: Draft.error == "" ? Steel.well : #4a1a10;
+            background: Draft.error == "" ? Steel.tone.well : Steel.fault;
             border-radius: 3px;
             border-width: 1px;
-            border-color: Draft.error == "" ? #2a3826 : Steel.red;
+            border-color: Draft.error == "" ? Steel.tone.line : Steel.red;
             Spoken {
                 x: 10px;
                 width: parent.width - 20px;
                 text: Draft.error == "" ? "Projected before budget. " + (Draft.editing ? "Saving changes the item." : "Saving adds the item to the register.") : Draft.error;
-                color: Draft.error == "" ? Steel.muted : #ffd9cf;
+                color: Draft.error == "" ? Steel.tone.muted : Steel.fault-ink;
                 letter-spacing: 0px;
                 font-size: 15px;
                 accessible-live-region: AccessibleLiveness.assertive;
