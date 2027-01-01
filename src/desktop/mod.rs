@@ -2,6 +2,7 @@ mod ffi;
 mod icon;
 mod integration;
 mod layout;
+#[path = "../rating_labels.rs"]
 mod rating_labels;
 mod theme;
 use ffi::*;

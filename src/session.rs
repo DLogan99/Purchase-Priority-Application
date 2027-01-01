@@ -35,6 +35,7 @@ use crate::{
     ranking::{
         self, Evidence, Purchase, RankedPurchase, Ratings, Recommendation, ScoreBreakdown, Weights,
     },
+    rating_labels,
     storage::{self, SavedPurchase, SavedState},
     timing::{Date, Price, PurchaseTiming},
 };
@@ -44,10 +45,6 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
 };
-
-// Stays with the GTK code until that is removed.
-#[path = "desktop/rating_labels.rs"]
-pub mod rating_labels;
 
 /// Longest item name, in characters.
 pub const NAME_LIMIT: usize = 120;

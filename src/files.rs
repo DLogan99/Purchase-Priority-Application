@@ -4,6 +4,19 @@
 use crate::storage::{self, SavedState};
 use std::path::{Path, PathBuf};
 
+/// The register of the desktop app: PPA_DATA_FILE, or `ppa/state.ppa` in the user data folder.
+pub fn data_path() -> Result<PathBuf, String> {
+    if let Some(path) = std::env::var_os("PPA_DATA_FILE") {
+        return Ok(path.into());
+    }
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))
+        .ok_or("HOME or XDG_DATA_HOME must be set")?;
+    Ok(base.join("ppa/state.ppa"))
+}
+
 /// File name to suggest in the export dialog.
 pub const EXPORT_NAME: &str = "purchase-register.csv";
 
@@ -81,7 +94,6 @@ fn write_export(
             "Choose a regular file instead of a symbolic link.",
         ));
     }
-    // The GTK file chooser asked before overwriting; here the caller reports the answer.
     if !overwrite_confirmed && std::fs::symlink_metadata(path).is_ok() {
         return Err(already_exists());
     }
@@ -138,10 +150,8 @@ fn already_exists() -> std::io::Error {
 
 /// Write `state` to `destination` as a CSV backup; `register` is the data file in use.
 ///
-/// Step 4: pass `overwrite_confirmed = true` only if the user agreed to replace this exact path.
-/// The file dialog's own question counts, so do not ask twice. Until the swap (step 8), also
-/// refuse the released app's register, as `refuse_released` in the preview does. Show an error
-/// under the title "Export failed".
+/// Pass `overwrite_confirmed = true` only if the user agreed to replace this exact path. The file
+/// dialog's own question counts.
 pub fn export_csv(
     state: &SavedState,
     destination: &Path,
@@ -154,10 +164,6 @@ pub fn export_csv(
 }
 
 /// Read and fully validate a CSV backup. Nothing on disk changes.
-///
-/// Step 4: show an error under the title "Restore failed". Otherwise ask "Replace the current
-/// register and settings with this backup? The restored data will be saved automatically." and,
-/// if accepted, hand the state to the session, which must keep the local register's revision.
 pub fn read_backup(path: &Path) -> Result<SavedState, String> {
     use std::io::Read;
     let file =

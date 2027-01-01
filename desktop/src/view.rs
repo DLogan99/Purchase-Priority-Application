@@ -6,9 +6,8 @@ use purchase_priority::{
     comparison::OwnedImpact,
     preferences::{Appearance, ColorScheme, UiStyle},
     ranking::{Recommendation, NECESSITY_CATEGORIES, WANT_CATEGORIES},
-    session::{
-        self, money, plural, rating_labels, Column, Details, Form, Row, Session, Settings, View,
-    },
+    rating_labels,
+    session::{self, money, plural, Column, Details, Form, Row, Session, Settings, View},
 };
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::cmp::Reverse;
