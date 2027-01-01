@@ -173,6 +173,14 @@ shoot() {
   kill -0 "$app" 2>/dev/null || die "application exited early"
   import -window root "$out/$1-$size.png"
 }
+ended() {
+  for _ in {1..150}; do
+    kill -0 "$app" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  import -window root "$out/problem-$case.png"
+  die "the app is still running"
+}
 
 case "$case" in
   screens | software | wayland)
@@ -211,7 +219,12 @@ case "$case" in
   crash-on-close-wayland)
     shoot "startup-$case"
     # The close button that the app draws itself.
-    xdotool mousemove 1384 220 click 1
+    xdotool mousemove 1380 222
+    sleep 1
+    xdotool mousemove 1384 220
+    sleep 1
+    xdotool click 1
+    ended
     wait "$app" || die "closing counted as a failure"
     app=""
     grep -q "driver crash" "$log" || die "the driver did not crash"
@@ -222,6 +235,7 @@ case "$case" in
     window --name '^Purchase Priority stopped$'
     shoot "startup-$case"
     keys Return
+    ended
     if wait "$app"; then die "it reported success"; fi
     app=""
     ;;
@@ -236,6 +250,7 @@ case "$case" in
     shoot "startup-$case"
     [[ "$(cat "$preview")" == "not a register" ]] || die "the damaged register was changed"
     keys Return
+    ended
     if wait "$app"; then die "it reported success"; fi
     app=""
     ;;
