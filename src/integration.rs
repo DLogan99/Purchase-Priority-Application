@@ -74,9 +74,8 @@ fn existing(path: &Path, marker: &str) -> Result<Option<String>, String> {
 }
 
 fn write_managed(path: &Path, contents: &str, previous: Option<&str>) -> Result<(), String> {
-    if previous == Some(contents) {
-        return Ok(());
-    }
+    // Write even if nothing changed. A desktop that hid the launcher while the app file was gone
+    // looks again only when the launcher is written.
     let parent = path.parent().ok_or("Invalid integration path.")?;
     fs::create_dir_all(parent).map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
     let mut temporary = None;

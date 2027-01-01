@@ -294,7 +294,7 @@ export component Plate inherits Press {
         text: root.text;
         keys: root.keys;
         size: root.text-size;
-        ink: root.polished ? Gilt.on-gold : Gilt.cream;
+        ink: root.polished ? Gilt.on-gold : root.enabled ? Gilt.cream : Gilt.soft;
         keys-ink: root.polished ? Gilt.on-gold : Gilt.soft;
     }
 }

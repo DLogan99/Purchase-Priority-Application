@@ -645,12 +645,22 @@ export component Knob inherits Rectangle {
 // Terminal-style text entry.
 export component Entry inherits Rectangle {
     in property <string> label;
+    // Without room for the label above it, which screen readers still read.
+    in property <bool> bare;
     in property <string> placeholder;
     in property <bool> large;
     in-out property <string> value <=> input.text;
+    out property <bool> has-focus <=> input.has-focus;
     callback edited();
+    // Before the entry itself sees the key.
+    callback key(event: KeyEvent) -> EventResult;
+    key(event) => { reject }
+    public function select-all() {
+        input.select-all();
+    }
+    property <length> top: root.bare ? 0px : root.large ? 24px : 18px;
     forward-focus: input;
-    height: root.large ? 64px : 48px;
+    height: root.top + (root.large ? 40px : 30px);
     vertical-stretch: 0;
 
     accessible-role: AccessibleRole.text-input;
@@ -662,7 +672,7 @@ export component Entry inherits Rectangle {
         root.edited();
     }
 
-    Label {
+    if !root.bare: Label {
         x: 0;
         y: 0;
         width: 100%;
@@ -672,7 +682,7 @@ export component Entry inherits Rectangle {
         color: input.has-focus ? Steel.tone.bright : Steel.tone.muted;
     }
     Rectangle {
-        y: root.large ? 24px : 18px;
+        y: root.top;
         height: parent.height - self.y;
         border-radius: 3px;
         border-width: input.has-focus ? 2px : 1px;
@@ -705,6 +715,7 @@ export component Entry inherits Rectangle {
                 selection-foreground-color: Steel.tone.on-accent;
                 accessible-role: AccessibleRole.none;
                 edited => { root.edited(); }
+                key-pressed(event) => { root.key(event) }
                 cursor-position-changed(cursor) => {
                     if (cursor.x + self.scroll < 0px) {
                         self.scroll = -cursor.x;
