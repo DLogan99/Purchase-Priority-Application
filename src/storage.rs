@@ -13,7 +13,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const HEADER: &str = "PPA\t8";
 const V7_HEADER: &str = "PPA\t7";
@@ -25,6 +25,9 @@ const V2_HEADER: &str = "PPA\t2";
 const V1_HEADER: &str = "PPA\t1";
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_PURCHASES: usize = 10_000;
+/// What loading says about a register in a format newer than this version knows.
+pub const NEWER_VERSION: &str =
+    "This register was saved by a newer version of Purchase Priority. Update the app to open it.";
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -514,6 +517,16 @@ fn deserialize(text: &str) -> Result<SavedState, String> {
     Ok(state)
 }
 
+/// Whether the first line names a format after the current one. Anything else unknown is damage.
+fn is_newer(header: &str) -> bool {
+    let version = |line: &str| {
+        line.strip_prefix("PPA\t")
+            .filter(|n| n.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|n| n.parse::<u32>().ok())
+    };
+    version(header) > version(HEADER)
+}
+
 /// Load and validate a snapshot. Invalid files are left untouched.
 pub fn load(path: &Path) -> Result<SavedState, String> {
     let file = File::open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
@@ -525,6 +538,9 @@ pub fn load(path: &Path) -> Result<SavedState, String> {
         return Err("snapshot exceeds the 16 MiB size limit".into());
     }
     let text = String::from_utf8(bytes).map_err(|_| "snapshot is not valid UTF-8")?;
+    if text.lines().next().is_some_and(is_newer) {
+        return Err(NEWER_VERSION.into());
+    }
     deserialize(&text).map_err(|e| format!("invalid snapshot {}: {e}", path.display()))
 }
 
@@ -557,6 +573,45 @@ fn temporary_file(path: &Path) -> Result<(PathBuf, File), String> {
         }
     }
     Err("cannot allocate snapshot temporary file".into())
+}
+
+/// Remove temporary files that cut-off saves left beside this register. Only for the holder of the
+/// save lock: every version takes it before making one. The age limit is a second guard, for a
+/// lock file that was removed by hand or judged stale from another computer. Failures are ignored.
+fn remove_old_temporary_files(path: &Path) {
+    const OLD: Duration = Duration::from_secs(24 * 60 * 60);
+    let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
+        return;
+    };
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    let prefix = format!(".{filename}.");
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    for entry in entries.flatten() {
+        // The names `temporary_file` makes: process ID and sequence number.
+        let ours = entry.file_name().to_str().is_some_and(|name| {
+            name.strip_prefix(&prefix)
+                .and_then(|rest| rest.strip_suffix(".tmp"))
+                .and_then(|rest| rest.split_once('.'))
+                .is_some_and(|(id, number)| digits(id) && digits(number))
+        });
+        // This does not follow links.
+        let old = ours
+            && entry.metadata().is_ok_and(|file| {
+                file.is_file()
+                    && file
+                        .modified()
+                        .is_ok_and(|time| time.elapsed().is_ok_and(|age| age > OLD))
+            });
+        if old {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Marks a lock file whose owner also held the system lock, which ends with its process.
@@ -712,6 +767,8 @@ pub fn save(path: &Path, state: &SavedState) -> Result<u64, String> {
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temp);
+    } else {
+        remove_old_temporary_files(path);
     }
     result.map(|_| revision)
 }
