@@ -40,11 +40,13 @@ component Plaque inherits Rectangle {
             fill: root.gem;
         }
         Text {
+            // The diamond is narrow above and below its middle, so long numerals need small letters.
+            property <int> letters: root.item.numeral.character-count;
             text: root.item.numeral;
             font-family: Gilt.display;
-            font-size: root.zoom * (root.item.numeral.character-count > 5 || root.item.rank > 99 ? 11px
-                : root.item.numeral.character-count > 3 ? 12px
-                : root.item.numeral.character-count > 1 ? 15px : 18px);
+            font-size: root.zoom * (self.letters > 5 ? 8.5px : self.letters > 4 ? 9.5px
+                : self.letters > 3 || root.item.rank > 99 ? 11px
+                : self.letters > 2 ? 12.5px : self.letters > 1 ? 14px : 18px);
             color: Gilt.cream;
             accessible-role: AccessibleRole.none;
         }
