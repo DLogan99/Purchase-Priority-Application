@@ -316,7 +316,6 @@ export component ReactorAdd inherits Rectangle {
                         spacing: 8px;
                         accessible-role: AccessibleRole.text;
                         accessible-label: "Projected score " + Draft.score + ", " + Draft.recommendation + " before budget";
-                        accessible-live-region: AccessibleLiveness.polite;
                         Readout {
                             width: root.large ? 110px : 74px;
                             value: Draft.score;
@@ -338,17 +337,22 @@ export component ReactorAdd inherits Rectangle {
                     }
                     // What the edit does to the score. The one before is also marked on the dial.
                     if Draft.editing: HorizontalLayout {
+                        property <string> was: "BEFORE " + root.before.score;
+                        property <string> change: root.change == 0 ? "NO CHANGE" : "CHANGE " + (root.change > 0 ? "+" : "") + root.change;
+                        // Very high scores get smaller letters, so that both fit in full.
+                        property <float> fit: min(1, (root.large ? 33 : 27) / (self.was + self.change).character-count);
+                        property <length> size: (root.large ? 18px : 14px) * self.fit;
                         vertical-stretch: 0;
                         accessible-role: AccessibleRole.text;
                         accessible-label: "Score before " + root.before.score + ", change " + root.change;
                         Label {
                             horizontal-stretch: 1;
-                            text: "BEFORE " + root.before.score;
-                            font-size: root.large ? 18px : 14px;
+                            text: parent.was;
+                            font-size: parent.size;
                         }
                         Label {
-                            text: root.change == 0 ? "NO CHANGE" : "CHANGE " + (root.change > 0 ? "+" : "") + root.change;
-                            font-size: root.large ? 18px : 14px;
+                            text: parent.change;
+                            font-size: parent.size;
                             color: root.change == 0 ? Steel.tone.muted : root.change > 0 ? Steel.green : Steel.red;
                         }
                     }
@@ -411,6 +415,9 @@ export component ReactorAdd inherits Rectangle {
                 color: Draft.error == "" ? Steel.tone.muted : Steel.fault-ink;
                 letter-spacing: 0px;
                 font-size: 15px;
+                // The same error again is announced only if the label changes, so every other one ends
+                // in a space.
+                accessible-label: self.text + (Draft.error != "" && Draft.failures.mod(2) == 1 ? " " : "");
                 accessible-live-region: AccessibleLiveness.assertive;
             }
         }
