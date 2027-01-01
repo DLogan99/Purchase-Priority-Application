@@ -1001,13 +1001,13 @@ export component DecoRegister inherits Rectangle {
                     preferred-width: 1px;
                     text: App.message;
                     // A failure is shown in full above, so here it is only read out. A search needs that
-                    // place, and then the line below has to do.
+                    // place, and then this line has the whole width.
                     color: !App.failed ? Gilt.pale : App.searching ? Gilt.theatre.avoid : transparent;
                     font-size: 13px * root.zoom;
                     vertical-alignment: center;
                     accessible-live-region: AccessibleLiveness.polite;
                 }
-                Spoken {
+                if !App.failed || !App.searching: Spoken {
                     text: App.status;
                     color: App.unsaved ? Gilt.theatre.avoid : Gilt.soft;
                     font-size: 13px * root.zoom;

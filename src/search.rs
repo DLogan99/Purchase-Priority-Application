@@ -43,61 +43,71 @@ impl Entry {
     }
 
     fn find_word(&self, word: &Word) -> Option<Match> {
-        let whole_or_part = |words: &[Word], part: fn(&Word, &Word) -> bool| {
-            if words.contains(word) {
-                Some(Level::Exact)
-            } else {
-                let found = words.iter().any(|w| part(word, w));
-                found.then_some(Level::Contains)
-            }
+        let by_name = |level| Match {
+            level,
+            by_link: false,
         };
-        let found = |by_link| move |level| Match { level, by_link };
         // The link only counts for words that the name does not have.
-        whole_or_part(&self.name, is_part)
-            .map(found(false))
-            .or_else(|| whole_or_part(&self.link, is_link_part).map(found(true)))
+        find_in(&self.name, word, is_part)
+            .map(by_name)
+            .or_else(|| self.find_in_link(word))
             .or_else(|| {
                 let close = self.name.iter().any(|w| is_close(word, w));
-                close.then_some(Level::Close).map(found(false))
+                close.then_some(by_name(Level::Close))
             })
+    }
+
+    fn find_in_link(&self, word: &Word) -> Option<Match> {
+        find_in(&self.link, word, is_link_part).map(|level| Match {
+            level,
+            by_link: true,
+        })
     }
 }
 
 /// What to search for. Without any letter or digit there is nothing to search.
-pub struct Query(Vec<Word>);
+pub struct Query {
+    words: Vec<Word>,
+    /// The same text read as a link or a part of one, such as "example.com". Empty if it is none.
+    link: Vec<Word>,
+}
 
 impl Query {
     pub fn new(text: &str) -> Option<Self> {
         let text = text.trim();
-        // A pasted link, or a part of one such as "example.com", is read like the links themselves.
-        // Not "2.5", so the ending of a host has no digits.
-        let after_scheme = text.split_once("://").map_or(text, |(_, rest)| rest);
-        let host = after_scheme.split('/').next().unwrap_or_default();
-        let is_link = !text.contains(char::is_whitespace)
-            && host
-                .rsplit_once('.')
-                .is_some_and(|(_, ending)| !ending.contains(|c: char| c.is_ascii_digit()));
-        let mut query = Vec::new();
-        if is_link {
-            query = link_words(text);
-        }
-        if query.is_empty() {
-            query = words(text);
-        }
-        (!query.is_empty()).then_some(Self(query))
+        let is_link = text.contains('.') && !text.contains(char::is_whitespace);
+        let query = Self {
+            words: words(text),
+            link: link_words(if is_link { text } else { "" }),
+        };
+        (!query.words.is_empty()).then_some(query)
     }
 
     pub fn find(&self, entry: &Entry) -> Option<Match> {
-        let mut worst = Match {
-            level: Level::Exact,
-            by_link: false,
-        };
-        for word in &self.0 {
-            let found = entry.find_word(word)?;
-            worst.level = worst.level.max(found.level);
-            worst.by_link |= found.by_link;
-        }
-        Some(worst)
+        find_all(&self.words, |word| entry.find_word(word))
+            .or_else(|| find_all(&self.link, |word| entry.find_in_link(word)))
+    }
+}
+
+/// The match of the worst word, if there are words and all of them match.
+fn find_all(words: &[Word], find: impl Fn(&Word) -> Option<Match>) -> Option<Match> {
+    let (first, rest) = words.split_first()?;
+    rest.iter().try_fold(find(first)?, |worst, word| {
+        let found = find(word)?;
+        Some(Match {
+            level: worst.level.max(found.level),
+            by_link: worst.by_link || found.by_link,
+        })
+    })
+}
+
+fn find_in(words: &[Word], word: &Word, is_part: fn(&Word, &Word) -> bool) -> Option<Level> {
+    if words.contains(word) {
+        Some(Level::Exact)
+    } else if words.iter().any(|w| is_part(word, w)) {
+        Some(Level::Contains)
+    } else {
+        None
     }
 }
 
@@ -254,6 +264,7 @@ mod tests {
             ("tyrse", "Winter tires"),
             ("lamp", "Laminate"),
             ("lamp", "Laptop"),
+            ("mr.coffee", "Mr Potato"),
             ("tire gold", "Tire chains"),
         ];
         for (query, name) in missed {

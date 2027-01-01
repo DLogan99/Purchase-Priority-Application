@@ -47,6 +47,8 @@ component Annunciator inherits Rectangle {
 
 // The levels of a search, each with its count. One that is pressed shows only what it found.
 component LevelBank inherits Bank {
+    // With the mouse, which leaves the arrow keys to the rods.
+    callback clicked();
     in property <bool> large;
     property <length> pitch: (root.width + 4px) / root.count;
     count: App.level-names.length;
@@ -67,7 +69,12 @@ component LevelBank inherits Bank {
         accessible-checkable: true;
         accessible-checked: level == App.search-level;
         accessible-action-default => { root.press(level); }
-        TouchArea { clicked => { root.press(level); } }
+        TouchArea {
+            clicked => {
+                root.press(level);
+                root.clicked();
+            }
+        }
     }
 }
 
@@ -135,6 +142,7 @@ component ScanStrip inherits HorizontalLayout {
     LevelBank {
         width: root.large ? 480px : 360px;
         large: root.large;
+        clicked => { root.left(); }
     }
     Spoken {
         width: root.large ? 190px : 140px;

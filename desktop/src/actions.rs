@@ -413,10 +413,13 @@ fn show(window: &AppWindow, desk: &mut Desk) -> bool {
     let app = window.global::<App>();
     find(&app, desk);
     let selected = desk.view.selected.map(|row| desk.view.rows[row].id);
-    // An item that was just added or changed stays in sight, even if the search does not find it.
-    if selected.is_some() && position(desk, selected).is_none() {
-        clear_search(&app);
-        find(&app, desk);
+    // An item that was just added or changed stays in sight, even if it is found at another level
+    // than the one shown, or not at all.
+    for widen in [|app: &App| app.set_search_level(-1), clear_search] {
+        if selected.is_some() && position(desk, selected).is_none() {
+            widen(&app);
+            find(&app, desk);
+        }
     }
     // There is always a selected item, unless none is listed. After a removal it is the one that
     // took the same place.

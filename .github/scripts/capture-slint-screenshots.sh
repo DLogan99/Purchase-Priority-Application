@@ -478,14 +478,17 @@ case "$case" in
     write "first "
     keys ctrl+s
     await "the best match was not selected" grep -q "first Standing desk" "$register"
+    look results Return
     keys Return Home Right ctrl+e
     write "second "
     keys ctrl+s
     await "the second result was not the right one" grep -q "second Desk lamp" "$register"
+    look results End
     keys End ctrl+e
     write "last "
     keys ctrl+s
     await "the search did not find two items" grep -q "last second Desk lamp" "$register"
+    look results Escape
     # Escape brings back every item.
     cp "$tmpdir/original" "$register"
     keys Escape Home ctrl+r
