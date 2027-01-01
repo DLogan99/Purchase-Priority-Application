@@ -40,8 +40,10 @@ for library in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
   install -Dm644 "$libraries/$library" "$appdir/usr/lib/keyboard/$library"
 done
 
+# Run only the packing plugin: linuxdeploy itself would copy libxkbcommon into the search path again.
+(cd "$work" && ./linuxdeploy --appimage-extract >/dev/null)
 export LDAI_RUNTIME_FILE="$work/runtime"
 export LDAI_OUTPUT="$out/PPA-slint-preview-x86_64.AppImage"
-"$work/linuxdeploy" --appdir "$appdir" --output appimage
+"$work/squashfs-root/usr/bin/linuxdeploy-plugin-appimage" --appdir "$appdir"
 chmod +x "$LDAI_OUTPUT"
 (cd "$out" && sha256sum PPA-slint-preview-x86_64.AppImage > SHA256SUMS)

@@ -17,10 +17,11 @@ if (($# == 2)); then
   cp "$appimage" "$tools/app.AppImage"
   (cd "$tools" && ./app.AppImage --appimage-extract >/dev/null)
 
-  # Stand-ins for broken graphics drivers. The last two pass everything else on to the real library.
+  # Stand-ins for missing libraries and broken graphics drivers. The drivers pass everything else on to the real library.
   libraries=/usr/lib/x86_64-linux-gnu
-  mkdir "$tools"/{missing,crash,fail}
+  mkdir "$tools"/{missing,crash,fail,keyboard}
   for name in libGL.so.1 libGL.so libEGL.so.1 libEGL.so; do echo "not a library" >"$tools/missing/$name"; done
+  echo "not a library" >"$tools/keyboard/libxkbcommon-x11.so.0"
   stand_in() {
     cp -L "$libraries/$2" "$tools/$1/real-$2"
     patchelf --set-soname "real-$2" "$tools/$1/real-$2"
@@ -51,6 +52,7 @@ opengl-missing reactor 1060x540
 opengl-crashes reactor 1060x540
 opengl-fails-wayland reactor 1600x1000
 wayland-unreachable reactor 1060x540
+keyboard-library-missing reactor 1060x540
 damaged-register reactor 1060x540
 failed-save reactor 1060x540
 failed-save deco 1060x540
@@ -89,7 +91,8 @@ preview="$HOME/.local/share/ppa-preview/state.ppa"
 mkdir -p "$(dirname "$preview")"
 sed "s/^appearance\t.*/appearance\t$([[ "$style" == deco ]] && printf 'art-deco-lobby\tdeco-emerald' || printf 'reactor\tphosphor')/" \
   "$demo" >"$preview"
-run=("$tools/squashfs-root/AppRun")
+export APPDIR="$tools/squashfs-root"
+run=("$APPDIR/AppRun")
 system=x11 renderer=winit-femtovg
 case "$case" in
   software) export SLINT_BACKEND=winit-software; renderer=winit-software ;;
@@ -99,6 +102,7 @@ case "$case" in
   opengl-crashes) run=(env LD_LIBRARY_PATH="$tools/crash" "${run[@]}"); renderer=winit-software ;;
   opengl-fails-wayland) run=(env LD_LIBRARY_PATH="$tools/fail" "${run[@]}"); system=wayland renderer=winit-software ;;
   wayland-unreachable) run=(env WAYLAND_DISPLAY=missing "${run[@]}"); renderer=winit-software ;;
+  keyboard-library-missing) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
   damaged-register) echo "not a register" >"$preview" ;;
   failed-save) touch "$(dirname "$preview")/.state.ppa.lock" ;;
 esac
