@@ -3,7 +3,7 @@ import { App, Page } from "../register.slint";
 import { Steel, Spoken, Plate, PushButton } from "parts.slint";
 
 export component ReactorAbout inherits Rectangle {
-    background: @linear-gradient(180deg, #141c14 0%, Steel.room 60%);
+    background: @linear-gradient(180deg, Steel.tone.room-top 0%, Steel.tone.room 60%);
     init => { Palette.color-scheme = ColorScheme.dark; }
     Plate {
         title: "ABOUT";
@@ -16,7 +16,7 @@ export component ReactorAbout inherits Rectangle {
             Spoken {
                 text: "PURCHASE PRIORITY PREVIEW";
                 font-size: 24px;
-                color: Steel.bright;
+                color: Steel.tone.bright;
                 horizontal-alignment: center;
             }
             Spoken {
@@ -28,7 +28,7 @@ export component ReactorAbout inherits Rectangle {
             }
             Rectangle {
                 vertical-stretch: 1;
-                background: Steel.well;
+                background: Steel.tone.well;
                 border-radius: 4px;
                 AboutSlint { }
             }

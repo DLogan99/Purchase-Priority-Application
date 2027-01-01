@@ -1,23 +1,20 @@
 // Controls that exist only on the Reactor console.
-import { Verdict } from "../register.slint";
+import { App, Verdict } from "../register.slint";
+import { ReactorLook, Tones } from "look.slint";
 import "../../fonts/barlow-condensed/BarlowCondensed-Medium.ttf";
 import "../../fonts/barlow-condensed/BarlowCondensed-SemiBold.ttf";
 import "../../fonts/dseg7/DSEG7Classic-Bold.ttf";
 
 export global Steel {
-    out property <color> room: #0b100b;
-    out property <color> plate: #182218;
-    out property <color> plate-light: #223122;
-    out property <color> well: #070b07;
-    out property <color> edge: #3c4f36;
-    out property <color> ink: #c5edac;
-    out property <color> muted: #a9cd91;
-    out property <color> bright: #e6ffd2;
-    out property <color> amber: #f3c875;
+    out property <Tones> tone: ReactorLook.tones(App.scheme);
+    // Lamps mean the same in every scheme.
     out property <color> green: #7dff5e;
+    out property <color> amber: root.tone.wait;
     out property <color> red: #ff7a5c;
-    out property <color> blue: #83d7f5;
-    out property <color> ghost: #16200f;
+    out property <color> blue: root.tone.review;
+    out property <color> needle: #ff9a6b;
+    out property <color> fault: #4a1a10;
+    out property <color> fault-ink: #ffd9cf;
     out property <string> label: "Barlow Condensed";
     out property <string> digits: "DSEG7 Classic";
 
@@ -37,7 +34,7 @@ export component Label inherits Text {
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 1px;
-    color: Steel.muted;
+    color: Steel.tone.muted;
     overflow: elide;
 }
 
@@ -50,8 +47,8 @@ export component Spoken inherits Label {
 // A bolted steel plate with an engraved title.
 export component Plate inherits Rectangle {
     in property <string> title;
-    background: @linear-gradient(180deg, Steel.plate-light 0%, Steel.plate 12%, #131b13 100%);
-    border-color: Steel.edge;
+    background: @linear-gradient(180deg, Steel.tone.plate-top 0%, Steel.tone.plate 12%, Steel.tone.plate-low 100%);
+    border-color: Steel.tone.edge;
     border-width: 1px;
     border-radius: 5px;
     for corner in 4: Rectangle {
@@ -60,11 +57,11 @@ export component Plate inherits Rectangle {
         width: 7px;
         height: 7px;
         border-radius: 3.5px;
-        background: @linear-gradient(135deg, #7d8f72 0%, #2b3827 100%);
+        background: @linear-gradient(135deg, Steel.tone.metal-top 0%, Steel.tone.metal-low 100%);
         Rectangle {
             width: 5px;
             height: 1px;
-            background: #131b13;
+            background: Steel.tone.plate-low;
         }
     }
     if root.title != "": Spoken {
@@ -83,25 +80,27 @@ export component Lamp inherits Rectangle {
     height: self.width;
     border-radius: self.width / 2;
     border-width: 2px;
-    border-color: #050805;
+    border-color: Steel.tone.gap;
     background: root.lit
-        ? @radial-gradient(circle, #ffffff 0%, root.glow 45%, root.glow.darker(80%) 100%)
+        ? @radial-gradient(circle, white 0%, root.glow 45%, root.glow.darker(80%) 100%)
         : @radial-gradient(circle, root.glow.darker(250%) 0%, root.glow.darker(500%) 100%);
     drop-shadow-blur: root.lit ? 12px : 0px;
     drop-shadow-color: root.lit ? root.glow.with-alpha(70%) : transparent;
 }
 
 // Seven-segment window. Unlit segments stay faintly visible, as on real displays.
+// Long values get smaller digits, because a number must never lose its first ones.
 export component Readout inherits Rectangle {
     in property <string> value;
     in property <string> ghost: "8888888";
     in property <length> size: 20px;
-    in property <color> tint: Steel.amber;
+    in property <color> tint: Steel.tone.accent;
     in property <TextHorizontalAlignment> align: right;
-    background: Steel.well;
+    property <length> digit: min(root.size, (root.width - 14px) / max(1, root.value.character-count) / 0.9);
+    background: Steel.tone.well;
     border-radius: 3px;
     border-width: 1px;
-    border-color: #2a3826;
+    border-color: Steel.tone.line;
     height: root.size + 12px;
     clip: true;
     Text {
@@ -109,9 +108,9 @@ export component Readout inherits Rectangle {
         width: parent.width - 14px;
         text: root.ghost;
         font-family: Steel.digits;
-        font-size: root.size;
+        font-size: root.digit;
         letter-spacing: 1px;
-        color: Steel.ghost;
+        color: Steel.tone.ghost;
         horizontal-alignment: root.align;
         vertical-alignment: center;
         accessible-role: AccessibleRole.none;
@@ -121,7 +120,7 @@ export component Readout inherits Rectangle {
         width: parent.width - 14px;
         text: root.value;
         font-family: Steel.digits;
-        font-size: root.size;
+        font-size: root.digit;
         letter-spacing: 1px;
         color: root.tint;
         horizontal-alignment: root.align;
@@ -132,96 +131,293 @@ export component Readout inherits Rectangle {
 
 component Line inherits Path {
     viewbox-width: 200;
-    viewbox-height: 116;
+    viewbox-height: 126;
 }
 
 export component Gauge inherits Rectangle {
     in property <float> level;
     in property <string> caption;
+    // A second, fixed pointer. Below zero there is none.
+    in property <float> mark: -1;
+    property <angle> marked: 180deg - 180deg * clamp(root.mark, 0, 1);
     property <float> shown: clamp(root.level, 0, 1);
     property <angle> needle: 180deg - 180deg * root.shown;
     animate shown { duration: 450ms; easing: ease-out; }
-    property <length> unit: min(root.width / 200, root.height / 116);
+    property <length> unit: min(root.width / 200, root.height / 126);
 
     face := Rectangle {
         width: 200 * root.unit;
-        height: 116 * root.unit;
-        background: @radial-gradient(circle, #1f2c1b 0%, #0a0f09 100%);
+        height: 126 * root.unit;
+        background: @radial-gradient(circle, Steel.tone.plate-top 0%, Steel.tone.well 100%);
         border-radius: 6px;
         border-width: 1px;
-        border-color: Steel.edge;
+        border-color: Steel.tone.edge;
 
         Line { stroke: Steel.red; stroke-width: 5px; commands: "M 8.0 100.0 A 92 92 0 0 1 25.6 45.9"; }
         Line { stroke: Steel.amber; stroke-width: 5px; commands: "M 25.6 45.9 A 92 92 0 0 1 71.6 12.5"; }
         Line { stroke: Steel.green.darker(40%); stroke-width: 5px; commands: "M 71.6 12.5 A 92 92 0 0 1 192.0 100.0"; }
-        Line { stroke: Steel.muted; stroke-width: 1px; commands: "M 12.2 94.5 L 18.2 94.9 M 12.7 89.0 L 18.6 89.7 M 13.6 83.5 L 19.5 84.6 M 14.8 78.1 L 20.6 79.6 M 18.2 67.6 L 23.8 69.8 M 20.4 62.5 L 25.8 65.1 M 22.9 57.6 L 28.1 60.5 M 25.7 52.8 L 30.8 56.1 M 32.2 43.9 L 36.8 47.7 M 35.9 39.8 L 40.2 43.9 M 39.8 35.9 L 43.9 40.2 M 43.9 32.2 L 47.7 36.8 M 52.8 25.7 L 56.1 30.8 M 57.6 22.9 L 60.5 28.1 M 62.5 20.4 L 65.1 25.8 M 67.6 18.2 L 69.8 23.8 M 78.1 14.8 L 79.6 20.6 M 83.5 13.6 L 84.6 19.5 M 89.0 12.7 L 89.7 18.6 M 94.5 12.2 L 94.9 18.2 M 105.5 12.2 L 105.1 18.2 M 111.0 12.7 L 110.3 18.6 M 116.5 13.6 L 115.4 19.5 M 121.9 14.8 L 120.4 20.6 M 132.4 18.2 L 130.2 23.8 M 137.5 20.4 L 134.9 25.8 M 142.4 22.9 L 139.5 28.1 M 147.2 25.7 L 143.9 30.8 M 156.1 32.2 L 152.3 36.8 M 160.2 35.9 L 156.1 40.2 M 164.1 39.8 L 159.8 43.9 M 167.8 43.9 L 163.2 47.7 M 174.3 52.8 L 169.2 56.1 M 177.1 57.6 L 171.9 60.5 M 179.6 62.5 L 174.2 65.1 M 181.8 67.6 L 176.2 69.8 M 185.2 78.1 L 179.4 79.6 M 186.4 83.5 L 180.5 84.6 M 187.3 89.0 L 181.4 89.7 M 187.8 94.5 L 181.8 94.9"; }
-        Line { stroke: Steel.bright; stroke-width: 2px; commands: "M 12.0 100.0 L 24.0 100.0 M 16.3 72.8 L 27.7 76.5 M 28.8 48.3 L 38.5 55.3 M 48.3 28.8 L 55.3 38.5 M 72.8 16.3 L 76.5 27.7 M 100.0 12.0 L 100.0 24.0 M 127.2 16.3 L 123.5 27.7 M 151.7 28.8 L 144.7 38.5 M 171.2 48.3 L 161.5 55.3 M 183.7 72.8 L 172.3 76.5 M 188.0 100.0 L 176.0 100.0"; }
-        for mark in [0, 50, 100]: Label {
-            property <angle> at: 180deg - 180deg * mark / 100;
-            x: (100 + 63 * cos(self.at)) * root.unit - self.width / 2;
-            y: (100 - 63 * sin(self.at)) * root.unit - self.height / 2 + (mark == 50 ? 4 : -5) * root.unit;
-            text: mark;
+        Line { stroke: Steel.tone.muted; stroke-width: 1px; commands: "M 12.2 94.5 L 18.2 94.9 M 12.7 89.0 L 18.6 89.7 M 13.6 83.5 L 19.5 84.6 M 14.8 78.1 L 20.6 79.6 M 18.2 67.6 L 23.8 69.8 M 20.4 62.5 L 25.8 65.1 M 22.9 57.6 L 28.1 60.5 M 25.7 52.8 L 30.8 56.1 M 32.2 43.9 L 36.8 47.7 M 35.9 39.8 L 40.2 43.9 M 39.8 35.9 L 43.9 40.2 M 43.9 32.2 L 47.7 36.8 M 52.8 25.7 L 56.1 30.8 M 57.6 22.9 L 60.5 28.1 M 62.5 20.4 L 65.1 25.8 M 67.6 18.2 L 69.8 23.8 M 78.1 14.8 L 79.6 20.6 M 83.5 13.6 L 84.6 19.5 M 89.0 12.7 L 89.7 18.6 M 94.5 12.2 L 94.9 18.2 M 105.5 12.2 L 105.1 18.2 M 111.0 12.7 L 110.3 18.6 M 116.5 13.6 L 115.4 19.5 M 121.9 14.8 L 120.4 20.6 M 132.4 18.2 L 130.2 23.8 M 137.5 20.4 L 134.9 25.8 M 142.4 22.9 L 139.5 28.1 M 147.2 25.7 L 143.9 30.8 M 156.1 32.2 L 152.3 36.8 M 160.2 35.9 L 156.1 40.2 M 164.1 39.8 L 159.8 43.9 M 167.8 43.9 L 163.2 47.7 M 174.3 52.8 L 169.2 56.1 M 177.1 57.6 L 171.9 60.5 M 179.6 62.5 L 174.2 65.1 M 181.8 67.6 L 176.2 69.8 M 185.2 78.1 L 179.4 79.6 M 186.4 83.5 L 180.5 84.6 M 187.3 89.0 L 181.4 89.7 M 187.8 94.5 L 181.8 94.9"; }
+        Line { stroke: Steel.tone.bright; stroke-width: 2px; commands: "M 12.0 100.0 L 24.0 100.0 M 16.3 72.8 L 27.7 76.5 M 28.8 48.3 L 38.5 55.3 M 48.3 28.8 L 55.3 38.5 M 72.8 16.3 L 76.5 27.7 M 100.0 12.0 L 100.0 24.0 M 127.2 16.3 L 123.5 27.7 M 151.7 28.8 L 144.7 38.5 M 171.2 48.3 L 161.5 55.3 M 183.7 72.8 L 172.3 76.5 M 188.0 100.0 L 176.0 100.0"; }
+        for end in [0, 50, 100]: Label {
+            x: end == 0 ? 8 * root.unit : end == 50 ? (parent.width - self.width) / 2 : parent.width - self.width - 8 * root.unit;
+            y: end == 50 ? 30 * root.unit : 110 * root.unit;
+            height: 14 * root.unit;
+            vertical-alignment: center;
+            text: end;
             font-size: max(12px, 11 * root.unit);
             letter-spacing: 0px;
         }
         Label {
-            y: 62 * root.unit;
+            y: 110 * root.unit;
             width: 100%;
+            height: 14 * root.unit;
+            vertical-alignment: center;
             text: root.caption;
             horizontal-alignment: center;
-            font-size: max(12px, 10 * root.unit);
+            font-size: max(12px, 10.5 * root.unit);
+        }
+        if root.mark >= 0: Line {
+            stroke: Steel.tone.bright;
+            stroke-width: 4px;
+            MoveTo { x: 100 + 62 * cos(root.marked); y: 100 - 62 * sin(root.marked); }
+            LineTo { x: 100 + 90 * cos(root.marked); y: 100 - 90 * sin(root.marked); }
         }
         Line {
-            stroke: #ff9a6b;
+            stroke: Steel.needle;
             stroke-width: 3px;
             stroke-line-cap: round;
-            MoveTo { x: 100 - 12 * cos(root.needle); y: 100 + 12 * sin(root.needle); }
+            MoveTo { x: 100; y: 100; }
             LineTo { x: 100 + 80 * cos(root.needle); y: 100 - 80 * sin(root.needle); }
         }
         Rectangle {
-            x: 91 * root.unit;
-            y: 91 * root.unit;
-            width: 18 * root.unit;
+            x: 93 * root.unit;
+            y: 93 * root.unit;
+            width: 14 * root.unit;
             height: self.width;
             border-radius: self.width / 2;
-            background: @radial-gradient(circle, #8a9a80 0%, #2b3827 100%);
+            background: @radial-gradient(circle, Steel.tone.metal-top 0%, Steel.tone.metal-low 100%);
         }
     }
 }
 
-// Five illuminated blocks for a 0-5 rating.
+// Five illuminated blocks for a 0-5 rating, under the label or next to it.
 export component Meter inherits Rectangle {
     in property <string> label;
     in property <int> value;
     in property <color> tint: Steel.green;
     in property <bool> large;
-    height: root.large ? 52px : 36px;
+    in property <bool> inline;
+    property <length> start: root.inline ? (root.large ? 92px : 74px) : 0px;
+    property <length> end: root.inline ? (root.large ? 40px : 32px) : 0px;
+    property <length> block-height: root.large ? 20px : 14px;
+    height: root.inline ? (root.large ? 24px : 18px) : root.large ? 52px : 36px;
     vertical-stretch: 0;
     accessible-role: AccessibleRole.text;
     accessible-label: root.label + " " + root.value + " of 5";
     Label {
         x: 0;
-        y: 0;
+        y: root.inline ? (parent.height - self.height) / 2 : 0;
         text: root.label;
         font-size: root.large ? 16px : 13px;
     }
     Label {
         x: parent.width - self.width;
-        y: 0;
+        y: root.inline ? (parent.height - self.height) / 2 : 0;
         font-size: root.large ? 16px : 13px;
         text: root.value + " / 5";
-        color: Steel.bright;
+        color: Steel.tone.bright;
     }
     for block in 5: Rectangle {
-        property <length> pitch: (root.width + 3px) / 5;
-        x: block * self.pitch;
-        y: root.large ? 25px : 19px;
+        property <length> pitch: (root.width - root.start - root.end + 3px) / 5;
+        x: root.start + block * self.pitch;
+        y: root.inline ? (root.height - self.height) / 2 : root.height - self.height - 3px;
         width: self.pitch - 3px;
-        height: root.large ? 20px : 14px;
+        height: root.block-height;
         border-radius: 2px;
         border-width: 1px;
-        border-color: #050805;
-        background: block < root.value ? root.tint : #1b2717;
+        border-color: Steel.tone.gap;
+        background: block < root.value ? root.tint : Steel.tone.off;
+    }
+}
+
+// Holds the keyboard for a group of switches, which is one stop for Tab. The arrows move inside
+// it. The focus is on the group, so it survives when the switches are drawn anew.
+export component Bank inherits FocusScope {
+    in property <int> count;
+    in property <int> columns: 1;
+    property <int> current;
+    // The switch that shows the focus, or -1.
+    out property <int> marked: root.has-focus ? root.current : -1;
+    callback chosen(index: int);
+    focus-on-click: false;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-delegate-focus: root.current;
+
+    // Screen readers can press a switch behind a dialog.
+    public function press(index: int) {
+        if (!App.blocked) {
+            root.focus();
+            root.current = index;
+            root.chosen(index);
+        }
+    }
+    function move(index: int) {
+        if (index >= 0 && index < root.count) {
+            root.current = index;
+        }
+    }
+    key-pressed(event) => {
+        if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+            return reject;
+        }
+        if (event.text == Key.Return || event.text == Key.Space) {
+            // A key that is still held from before must not choose anything here.
+            if (!event.repeat) {
+                root.press(root.current);
+            }
+            return accept;
+        }
+        if (event.text == Key.RightArrow) {
+            root.move(root.current + 1);
+            return accept;
+        }
+        if (event.text == Key.LeftArrow) {
+            root.move(root.current - 1);
+            return accept;
+        }
+        if (event.text == Key.DownArrow) {
+            root.move(root.current + root.columns);
+            return accept;
+        }
+        if (event.text == Key.UpArrow) {
+            root.move(root.current - root.columns);
+            return accept;
+        }
+        if (event.text == Key.Home) {
+            root.move(0);
+            return accept;
+        }
+        if (event.text == Key.End) {
+            root.move(root.count - 1);
+            return accept;
+        }
+        reject
+    }
+}
+
+export struct Legend {
+    text: string,
+    // The shortcut, or what the switch works on.
+    note: string,
+    // What screen readers say.
+    spoken: string,
+    primary: bool,
+    // Its lamp is on, and in which colour.
+    lit: bool,
+    lamp: color,
+}
+
+// An illuminated switch: a cap with a lamp strip, in a black frame.
+export component Switch inherits Rectangle {
+    in property <Legend> legend;
+    in property <bool> focused;
+    in property <bool> large;
+    // The note stands next to the text instead of under it.
+    in property <bool> inline;
+    callback pressed();
+    property <color> text-color: root.legend.primary ? Steel.tone.on-accent : Steel.tone.bright;
+    property <color> note-color: root.legend.primary ? Steel.tone.on-accent : Steel.tone.muted;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.legend.spoken;
+    accessible-description: root.legend.note;
+    accessible-action-default => { root.pressed(); }
+    border-radius: 5px;
+    background: Steel.tone.gap;
+    border-width: root.focused ? 2px : 0px;
+    border-color: white;
+    drop-shadow-blur: root.focused ? 10px : 0px;
+    drop-shadow-color: root.focused ? Steel.tone.accent : transparent;
+
+    cap := Rectangle {
+        x: 3px;
+        y: touch.pressed ? 4px : 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: 3px;
+        background: root.legend.primary
+            ? @linear-gradient(180deg, Steel.tone.accent-top 0%, Steel.tone.accent-mid 45%, Steel.tone.accent-low 100%)
+            : touch.has-hover ? @linear-gradient(180deg, Steel.tone.key-top.brighter(25%) 0%, Steel.tone.key-mid.brighter(25%) 50%, Steel.tone.key-low.brighter(25%) 100%)
+            : @linear-gradient(180deg, Steel.tone.key-top 0%, Steel.tone.key-mid 50%, Steel.tone.key-low 100%);
+        // Lamp strip, along the top or the left side.
+        if !root.legend.primary: Rectangle {
+            x: root.inline ? 4px : 8px;
+            y: root.inline ? 5px : 3px;
+            width: root.inline ? 3px : parent.width - 16px;
+            height: root.inline ? parent.height - 10px : 3px;
+            border-radius: 1.5px;
+            background: root.legend.lit ? root.legend.lamp : Steel.tone.well;
+            drop-shadow-blur: root.legend.lit ? 6px : 0px;
+            drop-shadow-color: root.legend.lit ? root.legend.lamp : transparent;
+        }
+        if root.inline: HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 7px;
+            Label {
+                horizontal-stretch: 1;
+                text: root.legend.text;
+                vertical-alignment: center;
+                font-size: root.large ? 17px : 14px;
+                letter-spacing: 0.5px;
+                color: root.text-color;
+            }
+            Label {
+                text: root.legend.note;
+                vertical-alignment: center;
+                font-size: root.large ? 14px : 12px;
+                letter-spacing: 0px;
+                color: root.note-color;
+            }
+        }
+        if !root.inline: VerticalLayout {
+            padding-top: root.legend.primary ? 0px : 4px;
+            alignment: center;
+            Label {
+                text: root.legend.text;
+                font-size: root.large ? 18px : 14px;
+                horizontal-alignment: center;
+                color: root.text-color;
+            }
+            Label {
+                text: root.legend.note;
+                font-size: root.large ? 14px : 12px;
+                letter-spacing: 0px;
+                horizontal-alignment: center;
+                color: root.note-color;
+            }
+        }
+    }
+    touch := TouchArea { clicked => { root.pressed(); } }
+}
+
+// A row or block of switches.
+export component SwitchBank inherits Bank {
+    in property <[Legend]> legends;
+    in property <bool> large;
+    in property <bool> inline;
+    in property <length> gap: 4px;
+    count: root.legends.length;
+    for legend[i] in root.legends: Switch {
+        property <length> pitch: (root.width + root.gap) / root.columns;
+        property <length> line: (root.height + root.gap) / ceil(root.count / root.columns);
+        x: i.mod(root.columns) * self.pitch;
+        y: floor(i / root.columns) * self.line;
+        width: self.pitch - root.gap;
+        height: self.line - root.gap;
+        legend: legend;
+        focused: i == root.marked;
+        large: root.large;
+        inline: root.inline;
+        pressed => { root.press(i); }
     }
 }
 
@@ -239,11 +435,11 @@ export component PushButton inherits Rectangle {
     min-width: caption.preferred-width + (root.keys == "" ? 0px : hint.preferred-width + 8px) + 26px;
     height: 32px;
     border-radius: 5px;
-    background: #050805;
+    background: Steel.tone.gap;
     border-width: scope.has-focus ? 2px : 0px;
-    border-color: Steel.bright;
+    border-color: Steel.tone.bright;
     drop-shadow-blur: scope.has-focus ? 10px : 0px;
-    drop-shadow-color: Steel.amber;
+    drop-shadow-color: scope.has-focus ? Steel.tone.accent : transparent;
 
     Rectangle {
         x: 3px;
@@ -252,9 +448,9 @@ export component PushButton inherits Rectangle {
         height: parent.height - 6px;
         border-radius: 3px;
         background: root.primary
-            ? @linear-gradient(180deg, #ffe0a3 0%, #e7b65f 45%, #a8792c 100%)
-            : touch.has-hover ? @linear-gradient(180deg, #64795a 0%, #3a4b34 50%, #293625 100%)
-            : @linear-gradient(180deg, #50634a 0%, #2f3e2a 50%, #212d1e 100%);
+            ? @linear-gradient(180deg, Steel.tone.accent-top 0%, Steel.tone.accent-mid 45%, Steel.tone.accent-low 100%)
+            : touch.has-hover ? @linear-gradient(180deg, Steel.tone.key-top.brighter(25%) 0%, Steel.tone.metal-mid 50%, Steel.tone.key-low 100%)
+            : @linear-gradient(180deg, Steel.tone.key-top 0%, Steel.tone.key-mid 50%, Steel.tone.key-low 100%);
     }
     HorizontalLayout {
         alignment: center;
@@ -264,14 +460,14 @@ export component PushButton inherits Rectangle {
             font-size: root.text-size;
             vertical-alignment: center;
             overflow: clip;
-            color: root.primary ? #17170d : Steel.bright;
+            color: root.primary ? Steel.tone.on-accent : Steel.tone.bright;
         }
         if root.keys != "": Label {
             text: root.keys;
             vertical-alignment: center;
             overflow: clip;
             letter-spacing: 0px;
-            color: root.primary ? #3a2a08 : Steel.muted;
+            color: root.primary ? Steel.tone.on-accent : Steel.tone.muted;
         }
     }
     hint := Label {
@@ -290,7 +486,9 @@ export component PushButton inherits Rectangle {
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == Key.Space) {
-                root.clicked();
+                if (!event.repeat) {
+                    root.clicked();
+                }
                 return accept;
             }
             reject
@@ -304,6 +502,8 @@ export component Knob inherits Rectangle {
     in property <string> meaning;
     in property <color> tint: Steel.green;
     in property <length> size: 62px;
+    // The position before the edit, which is marked once the value differs. -1 if there is none.
+    in property <int> before: -1;
     in-out property <int> value;
     callback picked(value: int);
     callback focused();
@@ -330,8 +530,8 @@ export component Knob inherits Rectangle {
 
     border-radius: 5px;
     border-width: 2px;
-    border-color: scope.has-focus ? Steel.bright : transparent;
-    background: scope.has-focus ? #2c3d25 : transparent;
+    border-color: scope.has-focus ? Steel.tone.bright : transparent;
+    background: scope.has-focus ? Steel.tone.chosen : transparent;
 
     dial := Rectangle {
         y: 4px;
@@ -340,7 +540,7 @@ export component Knob inherits Rectangle {
         Path {
             viewbox-width: 100;
             viewbox-height: 100;
-            stroke: Steel.muted;
+            stroke: Steel.tone.muted;
             stroke-width: 2px;
             commands: "M 23.8 76.2 L 19.6 80.4 M 13.5 44.2 L 7.5 43.3 M 33.2 17.0 L 30.5 11.7 M 66.8 17.0 L 69.5 11.7 M 86.5 44.2 L 92.5 43.3 M 76.2 76.2 L 80.4 80.4";
         }
@@ -351,15 +551,22 @@ export component Knob inherits Rectangle {
             width: 6px;
             height: 6px;
             border-radius: 3px;
-            background: lit <= root.value && root.value > 0 ? root.tint : #3a4b34;
+            background: lit <= root.value && root.value > 0 ? root.tint : Steel.tone.metal-mid;
+            if lit == root.before && root.value != root.before: Rectangle {
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                border-width: 2px;
+                border-color: Steel.tone.accent;
+            }
         }
         cap := Rectangle {
             width: root.size * 0.64;
             height: self.width;
             border-radius: self.width / 2;
             border-width: 2px;
-            border-color: #050805;
-            background: @linear-gradient(160deg, #7d8f72 0%, #3a4b34 45%, #1b2717 100%);
+            border-color: Steel.tone.gap;
+            background: @linear-gradient(160deg, Steel.tone.metal-top 0%, Steel.tone.metal-mid 45%, Steel.tone.off 100%);
             drop-shadow-blur: 6px;
             drop-shadow-offset-y: 3px;
             drop-shadow-color: #000000a0;
@@ -367,7 +574,7 @@ export component Knob inherits Rectangle {
         Path {
             viewbox-width: 100;
             viewbox-height: 100;
-            stroke: Steel.bright;
+            stroke: Steel.tone.bright;
             stroke-width: 4px;
             stroke-line-cap: round;
             MoveTo { x: 50 + 8 * sin(root.pointer); y: 50 - 8 * cos(root.pointer); }
@@ -378,7 +585,7 @@ export component Knob inherits Rectangle {
             text: root.value;
             font-size: root.size > 100px ? 24px : 18px;
             letter-spacing: 0px;
-            color: root.value > 0 ? root.tint : Steel.muted;
+            color: root.value > 0 ? root.tint : Steel.tone.muted;
         }
     }
     Label {
@@ -388,7 +595,7 @@ export component Knob inherits Rectangle {
         text: root.label;
         font-size: root.size > 100px ? 18px : 14px;
         letter-spacing: 0px;
-        color: scope.has-focus ? Steel.bright : Steel.muted;
+        color: scope.has-focus ? Steel.tone.bright : Steel.tone.muted;
         horizontal-alignment: center;
         wrap: word-wrap;
         line-height-factor: 0.95;
@@ -462,17 +669,17 @@ export component Entry inherits Rectangle {
         text: root.label;
         font-size: root.large ? 16px : 13px;
         letter-spacing: 0.5px;
-        color: input.has-focus ? Steel.bright : Steel.muted;
+        color: input.has-focus ? Steel.tone.bright : Steel.tone.muted;
     }
     Rectangle {
         y: root.large ? 24px : 18px;
         height: parent.height - self.y;
         border-radius: 3px;
         border-width: input.has-focus ? 2px : 1px;
-        border-color: input.has-focus ? Steel.bright : #3c4f36;
-        background: Steel.well;
+        border-color: input.has-focus ? Steel.tone.bright : Steel.tone.edge;
+        background: Steel.tone.well;
         drop-shadow-blur: input.has-focus ? 8px : 0px;
-        drop-shadow-color: Steel.amber;
+        drop-shadow-color: input.has-focus ? Steel.tone.accent : transparent;
         view := Rectangle {
             x: 8px;
             width: parent.width - 16px;
@@ -482,7 +689,7 @@ export component Entry inherits Rectangle {
                 text: root.placeholder;
                 letter-spacing: 0px;
                 font-size: root.large ? 19px : 15px;
-                color: #8aa27c;
+                color: Steel.tone.faint;
             }
             input := TextInput {
                 property <length> scroll;
@@ -493,9 +700,9 @@ export component Entry inherits Rectangle {
                 font-family: Steel.label;
                 font-size: root.large ? 22px : 17px;
                 font-weight: 500;
-                color: Steel.amber;
-                selection-background-color: Steel.amber;
-                selection-foreground-color: #17170d;
+                color: Steel.tone.accent;
+                selection-background-color: Steel.tone.accent;
+                selection-foreground-color: Steel.tone.on-accent;
                 accessible-role: AccessibleRole.none;
                 edited => { root.edited(); }
                 cursor-position-changed(cursor) => {
@@ -520,7 +727,7 @@ component Arrow inherits Rectangle {
         height: 12px;
         viewbox-width: 10;
         viewbox-height: 12;
-        fill: root.active ? Steel.amber : #45573e;
+        fill: root.active ? Steel.tone.accent : Steel.tone.edge;
         commands: root.forward ? "M 0 0 L 10 6 L 0 12 Z" : "M 10 0 L 0 6 L 10 12 Z";
     }
     TouchArea { clicked => { root.clicked(); } }
@@ -554,17 +761,17 @@ export component Selector inherits Rectangle {
         text: root.label;
         font-size: root.large ? 16px : 13px;
         letter-spacing: 0.5px;
-        color: scope.has-focus ? Steel.bright : Steel.muted;
+        color: scope.has-focus ? Steel.tone.bright : Steel.tone.muted;
     }
     Rectangle {
         y: root.large ? 24px : 18px;
         height: parent.height - self.y;
         border-radius: 3px;
         border-width: scope.has-focus ? 2px : 1px;
-        border-color: scope.has-focus ? Steel.bright : #3c4f36;
-        background: @linear-gradient(180deg, #070b07 0%, #1a2416 50%, #070b07 100%);
+        border-color: scope.has-focus ? Steel.tone.bright : Steel.tone.edge;
+        background: @linear-gradient(180deg, Steel.tone.well 0%, Steel.tone.off 50%, Steel.tone.well 100%);
         drop-shadow-blur: scope.has-focus ? 8px : 0px;
-        drop-shadow-color: Steel.amber;
+        drop-shadow-color: scope.has-focus ? Steel.tone.accent : transparent;
         HorizontalLayout {
             Arrow {
                 active: root.value > 0;
@@ -576,8 +783,8 @@ export component Selector inherits Rectangle {
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 letter-spacing: 0px;
-                font-size: root.large ? 20px : 16px;
-                color: Steel.amber;
+                font-size: clamp((root.width - 64px) / root.options[root.value].character-count / 0.42, 11px, root.large ? 20px : 16px);
+                color: Steel.tone.accent;
             }
             Arrow {
                 forward: true;
