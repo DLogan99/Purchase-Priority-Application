@@ -198,6 +198,13 @@ fn only_a_lock_left_behind_is_cleared() {
         );
         assert_eq!(fs::read_to_string(&lock).unwrap(), held);
     }
+    // A running save holds the system lock on the folder.
+    let system = fs::File::open(&folder.0).unwrap();
+    system.try_lock().unwrap();
+    let held = format!("{running} system-lock\n");
+    fs::write(&lock, &held).unwrap();
+    assert!(storage::save(&path, &state).is_err());
+    assert_eq!(fs::read_to_string(&lock).unwrap(), held);
 }
 
 #[test]
