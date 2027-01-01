@@ -1,0 +1,592 @@
+// Reactor register: a control console. Each purchase is a rod in a bank, raised by its score.
+import { App, Item, Page } from "../register.slint";
+import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, PushButton } from "parts.slint";
+
+component Annunciator inherits Rectangle {
+    in property <string> text;
+    in property <int> count;
+    in property <color> glow: Steel.amber;
+    property <bool> lit: root.count > 0;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text + ": " + root.count;
+    horizontal-stretch: 1;
+    border-radius: 3px;
+    border-width: 2px;
+    border-color: #050805;
+    background: root.lit
+        ? @linear-gradient(180deg, root.glow.brighter(20%) 0%, root.glow.darker(25%) 100%)
+        : @linear-gradient(180deg, #26331f 0%, #1a2416 100%);
+    drop-shadow-blur: root.lit ? 9px : 0px;
+    drop-shadow-color: root.lit ? root.glow.with-alpha(45%) : transparent;
+    HorizontalLayout {
+        x: 0;
+        width: 100%;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        Label {
+            text: root.text;
+            color: root.lit ? #0b100b : #7d9470;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            font-size: root.height > 44px ? 16px : 13px;
+        }
+        Label {
+            text: root.count;
+            color: root.lit ? #0b100b : #7d9470;
+            vertical-alignment: center;
+            font-size: root.height > 44px ? 24px : 18px;
+            letter-spacing: 0px;
+        }
+    }
+}
+
+component Rod inherits Rectangle {
+    in property <Item> item;
+    in property <int> index;
+    in property <bool> chosen;
+    in property <bool> focused;
+    in property <bool> large;
+    callback picked();
+    property <color> glow: Steel.lamp(root.item.verdict);
+    property <float> level: root.item.level;
+    animate level { duration: 350ms; easing: ease-out; }
+
+    border-radius: 5px;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? (root.focused ? #ffffff : Steel.amber) : #2a3826;
+    background: root.chosen
+        ? @linear-gradient(180deg, #3a4d30 0%, #26351f 100%)
+        : touch.has-hover ? #223021 : #141d13;
+    drop-shadow-blur: root.chosen && root.focused ? 12px : 0px;
+    drop-shadow-color: Steel.amber;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: root.large ? 8px : 4px;
+
+        HorizontalLayout {
+            height: 20px;
+            Label {
+                text: (root.item.rank < 10 ? "0" : "") + root.item.rank;
+                font-size: 18px;
+                color: Steel.bright;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Lamp { glow: root.glow; }
+            }
+        }
+
+        // The rod in its guide tube.
+        guide := Rectangle {
+            vertical-stretch: 1;
+            min-height: 60px;
+            property <length> tube: root.large ? 34px : 26px;
+            property <int> cells: max(10, floor(self.height / 11px));
+            Rectangle {
+                width: guide.tube + 8px;
+                border-radius: 5px;
+                background: Steel.well;
+                border-width: 1px;
+                border-color: #2f3f2a;
+            }
+            for cell in guide.cells: Rectangle {
+                property <length> pitch: (guide.height - 6px) / guide.cells;
+                x: (guide.width - guide.tube) / 2;
+                y: guide.height - 3px - (cell + 1) * self.pitch;
+                width: guide.tube;
+                height: self.pitch - 2px;
+                border-radius: 1px;
+                background: cell < round(root.level * guide.cells) ? root.glow : #162011;
+            }
+            for tick in 5: Rectangle {
+                x: (guide.width - guide.tube) / 2 - 18px;
+                y: 3px + (guide.height - 7px) * tick / 4;
+                width: tick.mod(2) == 0 ? 10px : 6px;
+                height: 1px;
+                background: Steel.muted;
+            }
+            for tick in 5: Rectangle {
+                x: (guide.width + guide.tube) / 2 + 18px - self.width;
+                y: 3px + (guide.height - 7px) * tick / 4;
+                width: tick.mod(2) == 0 ? 10px : 6px;
+                height: 1px;
+                background: Steel.muted;
+            }
+        }
+
+        Readout {
+            value: root.item.score;
+            ghost: "888";
+            size: root.large ? 24px : 17px;
+            tint: root.glow;
+            align: center;
+        }
+        Label {
+            height: root.large ? 46px : 38px;
+            text: root.item.name;
+            font-size: root.large ? 19px : 15px;
+            letter-spacing: 0px;
+            color: Steel.bright;
+            wrap: word-wrap;
+            max-lines: 2;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            height: root.large ? 26px : 20px;
+            border-radius: 2px;
+            background: root.glow.darker(20%);
+            Label {
+                width: 100%;
+                text: root.item.recommendation.to-uppercase();
+                font-size: root.large ? 16px : 13px;
+                color: #0b100b;
+                horizontal-alignment: center;
+            }
+        }
+        Label {
+            text: root.item.price;
+            font-size: root.large ? 20px : 16px;
+            letter-spacing: 0px;
+            color: Steel.amber;
+            horizontal-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.picked(); }
+    }
+}
+
+// Every purchase as one lamp, in rank order. Click a lamp to select its item.
+component CoreMap inherits Rectangle {
+    // The largest lamps that let the whole register fit.
+    pure function fits(size: length) -> bool {
+        App.items.length <= floor(self.width / size) * floor((self.height - 22px) / size)
+    }
+    property <length> cell: root.fits(27px) ? 27px : root.fits(19px) ? 19px : 13px;
+    property <int> columns: max(1, floor(self.width / self.cell));
+    property <int> rows: max(1, floor((self.height - 22px) / self.cell));
+    // A register too long for the map is shown one map-full at a time.
+    property <int> start: floor(App.selected / (self.columns * self.rows)) * self.columns * self.rows;
+    Spoken {
+        x: 0;
+        y: 0;
+        text: "CORE MAP";
+    }
+    grid := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 22px;
+        width: root.columns * root.cell;
+        height: root.rows * root.cell;
+        for spot in root.columns * root.rows: Rectangle {
+            property <bool> used: root.start + spot < App.items.length;
+            property <color> glow: Steel.lamp(App.items[root.start + spot].verdict);
+            x: spot.mod(root.columns) * root.cell;
+            y: floor(spot / root.columns) * root.cell;
+            width: root.cell - 3px;
+            height: self.width;
+            border-radius: 2px;
+            border-width: root.start + spot == App.selected ? 2px : 1px;
+            border-color: root.start + spot == App.selected ? #ffffff : #050805;
+            background: self.used ? self.glow : #162011;
+        }
+        TouchArea {
+            clicked => {
+                App.select(root.start + floor(self.mouse-y / root.cell) * root.columns + floor(self.mouse-x / root.cell));
+            }
+        }
+    }
+}
+
+component EmptyRod inherits Rectangle {
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: #1f2c1a;
+    background: #111810;
+    Rectangle {
+        y: 40px;
+        width: 26px;
+        height: parent.height - 80px;
+        border-radius: 5px;
+        background: #0c130b;
+        border-width: 1px;
+        border-color: #1f2c1a;
+    }
+    Label {
+        y: parent.height - 30px;
+        text: "EMPTY";
+        color: #62765a;
+    }
+}
+
+export component ReactorRegister inherits Rectangle {
+    property <bool> large: root.height > 760px && root.width > 1300px;
+    property <int> count: App.items.length;
+    property <Item> current: App.items[App.selected];
+    property <length> side: root.large ? 310px : 216px;
+
+    background: @linear-gradient(180deg, #141c14 0%, Steel.room 60%);
+
+    VerticalLayout {
+        // An explicit position keeps the window size independent of the content.
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        padding: root.large ? 16px : 8px;
+        spacing: root.large ? 12px : 6px;
+
+        // Nameplate and controls.
+        HorizontalLayout {
+            height: root.large ? 46px : 34px;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Spoken {
+                    text: "PURCHASE PRIORITY REACTOR";
+                    font-size: root.large ? 28px : 20px;
+                    letter-spacing: 2px;
+                    color: Steel.bright;
+                }
+                if root.large: Spoken {
+                    text: "STATUS AS OF " + App.as-of;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                PushButton {
+                    primary: true;
+                    text: "ADD ITEM";
+                    keys: "Ctrl+N";
+                    clicked => { App.open-add(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                PushButton { text: "RELOAD"; keys: "Ctrl+R"; clicked => { App.reload(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                PushButton { text: "ART DECO STYLE"; keys: "Ctrl+T"; clicked => { App.switch-style(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                PushButton { text: "ABOUT"; keys: "F1"; clicked => { App.page = Page.about; } }
+            }
+        }
+
+        // Annunciator row: a tile lights when something needs attention.
+        HorizontalLayout {
+            height: root.large ? 54px : 32px;
+            spacing: root.large ? 8px : 5px;
+            Annunciator { text: "BUY NOW"; count: App.buy-count; glow: Steel.green; }
+            Annunciator { text: "WAIT"; count: App.wait-count; }
+            Annunciator { text: "ACTION DUE"; count: App.due-count; glow: Steel.red; }
+            Annunciator { text: "OVER BUDGET"; count: App.unaffordable-count; glow: Steel.red; }
+            Annunciator { text: "NO PRICE"; count: App.unpriced-count; }
+            Annunciator { text: "REVIEW"; count: App.review-count; glow: Steel.blue; }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: root.large ? 12px : 6px;
+
+            // Budget instruments.
+            Plate {
+                title: "BUDGET";
+                width: root.side;
+                VerticalLayout {
+                    padding: root.large ? 18px : 10px;
+                    padding-top: 26px;
+                    spacing: root.large ? 14px : 6px;
+                    Gauge {
+                        height: self.width * 0.58;
+                        level: App.has-budget ? App.remaining-level : 0;
+                        caption: App.has-budget ? "% REMAINING" : "NO BUDGET SET";
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: App.has-budget
+                            ? "Budget remaining " + round(App.remaining-level * 100) + " percent"
+                            : "No budget set";
+                    }
+                    for row in [
+                        { label: "REMAINING USD", value: App.remaining, tint: Steel.green },
+                        { label: "ALLOCATED USD", value: App.committed, tint: Steel.amber },
+                        { label: "TOTAL USD", value: App.budget, tint: Steel.amber },
+                    ]: VerticalLayout {
+                        vertical-stretch: 0;
+                        alignment: start;
+                        spacing: 2px;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: row.label + " " + row.value;
+                        Label { text: row.label; }
+                        Readout {
+                            value: row.value;
+                            ghost: "888888.88";
+                            size: root.large ? 28px : 18px;
+                            tint: row.tint;
+                        }
+                    }
+                    CoreMap { vertical-stretch: 1; }
+                }
+            }
+
+            // Rod bank.
+            Plate {
+                horizontal-stretch: 1;
+                title: "PRIORITY ROD BANK";
+                bank := FocusScope {
+                    x: 10px;
+                    y: 24px;
+                    width: parent.width - 20px;
+                    height: parent.height - 50px;
+                    property <length> gap: 6px;
+                    property <int> shown: max(1, floor((self.width + self.gap) / (root.large ? 118px : 108px)));
+                    property <length> pitch: (self.width + self.gap) / self.shown;
+                    property <int> last-first: max(0, root.count - self.shown);
+                    property <length> wheel;
+
+                    accessible-role: list;
+                    accessible-label: "Ranked purchases";
+                    accessible-orientation: Orientation.horizontal;
+                    accessible-item-count: root.count;
+                    accessible-delegate-focus: App.selected - App.first;
+
+                    function reveal() {
+                        if (App.selected < App.first) {
+                            App.first = App.selected;
+                        } else if (App.selected >= App.first + self.shown) {
+                            App.first = App.selected - self.shown + 1;
+                        }
+                        App.first = clamp(App.first, 0, self.last-first);
+                    }
+                    init => {
+                        self.reveal();
+                        self.focus();
+                    }
+                    property <int> chosen: App.selected;
+                    changed chosen => { self.reveal(); }
+                    changed shown => { self.reveal(); }
+                    function go(index: int) {
+                        App.select(index);
+                    }
+                    key-pressed(event) => {
+                        if (event.modifiers.control || event.modifiers.alt) {
+                            return reject;
+                        }
+                        if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
+                            self.go(App.selected + 1);
+                            return accept;
+                        }
+                        if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+                            self.go(App.selected - 1);
+                            return accept;
+                        }
+                        if (event.text == Key.PageDown) {
+                            self.go(App.selected + self.shown);
+                            return accept;
+                        }
+                        if (event.text == Key.PageUp) {
+                            self.go(App.selected - self.shown);
+                            return accept;
+                        }
+                        if (event.text == Key.Home) {
+                            self.go(0);
+                            return accept;
+                        }
+                        if (event.text == Key.End) {
+                            self.go(root.count - 1);
+                            return accept;
+                        }
+                        reject
+                    }
+
+                    TouchArea {
+                        scroll-event(event) => {
+                            bank.wheel -= event.delta-y + event.delta-x;
+                            if (abs(bank.wheel / 1px) >= 40) {
+                                App.first = clamp(App.first + (bank.wheel > 0px ? 1 : -1), 0, bank.last-first);
+                                bank.wheel = 0px;
+                            }
+                            accept
+                        }
+                        for slot in clamp(root.count - App.first, 0, bank.shown): Rod {
+                            property <int> at: App.first + slot;
+                            x: slot * bank.pitch;
+                            width: bank.pitch - bank.gap;
+                            height: 100%;
+                            large: root.large;
+                            index: self.at;
+                            item: App.items[self.at];
+                            chosen: self.at == App.selected;
+                            focused: bank.has-focus;
+                            picked => {
+                                bank.focus();
+                                App.select(self.at);
+                            }
+                            accessible-role: list-item;
+                            accessible-label: self.item.spoken;
+                            accessible-item-index: self.at;
+                            accessible-item-selectable: true;
+                            accessible-item-selected: self.chosen;
+                            accessible-action-default => { App.select(self.at); }
+                        }
+                        for slot in max(0, bank.shown - root.count): EmptyRod {
+                            x: (root.count + slot) * bank.pitch;
+                            width: bank.pitch - bank.gap;
+                            height: 100%;
+                        }
+                    }
+                }
+                // Traverse rail: position of the visible rods in the whole bank.
+                rail := Rectangle {
+                    x: 14px;
+                    y: parent.height - 20px;
+                    width: parent.width - 28px;
+                    height: 12px;
+                    border-radius: 3px;
+                    background: Steel.well;
+                    border-width: 1px;
+                    border-color: #2a3826;
+                    Rectangle {
+                        property <float> share: root.count == 0 ? 1 : min(1, bank.shown / root.count);
+                        width: max(28px, (rail.width - 4px) * self.share);
+                        x: 2px + (bank.last-first == 0 ? 0 : App.first / bank.last-first) * (rail.width - 4px - self.width);
+                        height: 8px;
+                        border-radius: 2px;
+                        background: @linear-gradient(180deg, #a9cd91 0%, #55684c 100%);
+                    }
+                    TouchArea {
+                        function jump() {
+                            App.first = round(clamp(self.mouse-x / self.width, 0, 1) * bank.last-first);
+                        }
+                        pointer-event(event) => {
+                            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                self.jump();
+                            }
+                        }
+                        moved => { self.jump(); }
+                    }
+                }
+                if root.count == 0: Rectangle {
+                    width: 340px;
+                    height: 70px;
+                    border-radius: 5px;
+                    background: #0b100b;
+                    border-width: 1px;
+                    border-color: Steel.amber;
+                    Spoken {
+                        text: "NO ITEMS YET\nPress Ctrl+N to add the first one";
+                        horizontal-alignment: center;
+                        font-size: 17px;
+                        color: Steel.amber;
+                    }
+                }
+            }
+
+            // Instruments for the selected item.
+            Plate {
+                title: "SELECTED ITEM";
+                width: root.side;
+                if root.count > 0: VerticalLayout {
+                    padding: root.large ? 18px : 12px;
+                    padding-top: 26px;
+                    spacing: root.large ? 16px : 7px;
+                    Spoken {
+                        text: root.current.name;
+                        font-size: root.large ? 28px : 19px;
+                        letter-spacing: 0px;
+                        color: Steel.bright;
+                        wrap: word-wrap;
+                        max-lines: 2;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Lamp { width: root.large ? 26px : 20px; glow: Steel.lamp(root.current.verdict); }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            Spoken {
+                                text: root.current.recommendation.to-uppercase();
+                                font-size: root.large ? 22px : 17px;
+                                color: Steel.lamp(root.current.verdict);
+                            }
+                            Spoken {
+                                text: root.current.budget;
+                                font-size: root.large ? 17px : 14px;
+                                letter-spacing: 0px;
+                            }
+                        }
+                    }
+                    Meter { label: "NECESSITY"; large: root.large; value: root.current.necessity; }
+                    Meter { label: "URGENCY"; large: root.large; value: root.current.urgency; tint: Steel.red; }
+                    Meter { label: "WANT"; large: root.large; value: root.current.want; tint: Steel.blue; }
+                    if root.large: Gauge {
+                        height: self.width * 0.58;
+                        level: root.current.level;
+                        caption: "% OF TOP SCORE";
+                    }
+                    for row in [
+                        { label: "PRICE", value: root.current.price },
+                        { label: "NEEDED", value: root.current.needed },
+                        { label: "ADDED", value: root.current.added },
+                    ]: HorizontalLayout {
+                        vertical-stretch: 0;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: row.label + " " + row.value;
+                        Label { text: row.label; horizontal-stretch: 1; font-size: root.large ? 17px : 14px; }
+                        Label {
+                            text: row.value;
+                            color: Steel.bright;
+                            letter-spacing: 0px;
+                            font-size: root.large ? 20px : 16px;
+                        }
+                    }
+                    Rectangle {
+                        height: 1px;
+                        background: Steel.edge;
+                    }
+                    Spoken {
+                        text: root.current.reason;
+                        vertical-stretch: 1;
+                        wrap: word-wrap;
+                        letter-spacing: 0px;
+                        font-size: root.large ? 18px : 14px;
+                    }
+                }
+            }
+        }
+
+        // Message log.
+        Rectangle {
+            height: 24px;
+            background: Steel.well;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: App.failed ? Steel.red : #2a3826;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                Spoken {
+                    text: App.message;
+                    color: App.failed ? Steel.red : Steel.green;
+                    letter-spacing: 0px;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    accessible-live-region: polite;
+                }
+                Label {
+                    text: "ARROWS SELECT   PGUP/PGDN JUMP   " + (root.count == 0 ? 0 : App.selected + 1) + " OF " + root.count;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

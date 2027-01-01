@@ -1,6 +1,13 @@
+[workspace]
+members = ["desktop"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+
 [package]
 name = "purchase-priority"
-version = "0.1.0"
+version.workspace = true
 edition = "2021"
 autobins = false
 default-run = "ppa-desktop"
@@ -20,3 +27,10 @@ path = "tests/gtk_keyboard.rs"
 harness = false
 
 [dependencies]
+
+# For the Slint preview only, so the GTK build keeps its settings.
+[profile.preview]
+inherits = "release"
+strip = true
+lto = "thin"
+codegen-units = 4
