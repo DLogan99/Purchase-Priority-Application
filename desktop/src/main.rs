@@ -52,8 +52,9 @@ fn open() -> Result<Session, String> {
                 "Your account does not have permission to open the register.\n\n\
                  The register was not changed. It is this file:\n{}\n\n\
                  In your file manager, open Properties, then Permissions. Allow your account to \
-                 read and write this file, and to open the folder it is in. Then start Purchase \
-                 Priority again. If you cannot change them, ask the computer's administrator.",
+                 read and write this file, and to open and change the folder it is in. The folders \
+                 above it may need to be opened too. Then start Purchase Priority again. If you \
+                 cannot change them, ask the computer's administrator.",
                 path.display()
             );
         }
