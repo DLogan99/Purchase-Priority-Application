@@ -105,7 +105,11 @@ component OrderKey inherits Rectangle {
     accessible-role: AccessibleRole.button;
     accessible-label: root.spoken;
     accessible-enabled: root.enabled;
-    accessible-action-default => { root.pressed(); }
+    accessible-action-default => {
+        if (root.enabled) {
+            root.pressed();
+        }
+    }
     Rectangle {
         x: 2px;
         y: touch.pressed ? 3px : 2px;

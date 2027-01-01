@@ -171,7 +171,11 @@ component Swag inherits Rectangle {
     accessible-role: AccessibleRole.button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
-    accessible-action-default => { root.chosen(); }
+    accessible-action-default => {
+        if (root.enabled) {
+            root.chosen();
+        }
+    }
     cloth := Path {
         width: 100%;
         height: 100%;
