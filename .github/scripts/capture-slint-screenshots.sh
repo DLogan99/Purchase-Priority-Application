@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: capture-slint-screenshots.sh <AppImage> <output directory>
 # Takes the review screenshots and shows that the app starts in each situation listed below.
+# In the software and wayland cases it also shows that each style is drawn and its shortcuts work.
 # Each capture re-runs this script as: <tools directory> <output directory> <case> <style> <size> <display>
 # What differs between the styles, such as the keys for their forms, is in desktop/ui/<style>/capture.sh.
 # Everything is driven by the keyboard, in a namespace without any network.
@@ -132,10 +133,12 @@ sed "s/^appearance\t.*/appearance\t$saved_style\t${schemes[0]}/" "$demo" >"$prev
 export APPDIR="$tools/squashfs-root"
 run=("$APPDIR/AppRun")
 system=x11 renderer=winit-femtovg
+# The AppImage itself, not its extracted files.
+packaged=(env APPIMAGE_EXTRACT_AND_RUN=1 "$tools/app.AppImage")
 case "$case" in
-  software) export SLINT_BACKEND=winit-software; renderer=winit-software ;;
-  first-start) rm -r "$HOME/.local"; run=(env APPIMAGE_EXTRACT_AND_RUN=1 "$tools/app.AppImage") ;;
-  wayland) system=wayland ;;
+  software) export SLINT_BACKEND=winit-software; run=("${packaged[@]}"); renderer=winit-software ;;
+  first-start) rm -r "$HOME/.local"; run=("${packaged[@]}") ;;
+  wayland) run=("${packaged[@]}"); system=wayland ;;
   opengl-missing) run=(env LD_LIBRARY_PATH="$tools/missing" "${run[@]}"); renderer=winit-software ;;
   opengl-crashes) run=(env LD_LIBRARY_PATH="$tools/crash" "${run[@]}"); renderer=winit-software ;;
   opengl-fails-wayland) run=(env LD_LIBRARY_PATH="$tools/fail" "${run[@]}"); system=wayland renderer=winit-software ;;
@@ -238,11 +241,141 @@ ended() {
   die "the app is still running"
 }
 
+# Waits up to ten seconds for a command to succeed, and otherwise fails with the message $1.
+await() {
+  local message="$1" end=$((SECONDS + 10))
+  shift
+  until "$@"; do
+    if ((SECONDS >= end)); then
+      import -window root "$out/problem-$case-$style.png"
+      die "$message"
+    fi
+    sleep 0.1
+  done
+}
+snapshot() { import -window root "$tmpdir/$1.png"; }
+# Whether more than a text cursor or the compositor's clock, or no more than that, differs from
+# the snapshot $1.
+differing() {
+  snapshot now
+  { compare -metric AE "$tmpdir/$1.png" "$tmpdir/now.png" null: 2>&1 || true; } | awk '{print int($1)}'
+}
+changed() { (($(differing "$1") > 20000)); }
+same() { (($(differing "$1") < 2000)); }
+# Each style has a large area close to a colour of its own. Some of the other style's schemes have a
+# colour close to it too, so the other style's colour must also cover little of the screen.
+area() {
+  convert "$tmpdir/now.png" -fuzz 2% -fill '#FF00FF' -opaque "$1" -depth 8 -format %c histogram:info:- |
+    awk '/#FF00FF/ {n += $1} END {print n + 0}'
+}
+drawn() {
+  local colour=$reactor_colour other=$deco_colour
+  [[ "$style" == reactor ]] || { colour=$deco_colour other=$reactor_colour; }
+  snapshot now
+  (($(area "$colour") > 30000 && $(area "$other") < 10000))
+}
+reactor_colour='#141D13' deco_colour='#112A22'
+revision() { awk '$1 == "revision" {print $2}' "$preview"; }
+saved_since() { [[ "$(revision)" != "$1" ]]; }
+purchases() { grep -c ^purchase "$preview"; }
+
+# A snapshot $1 to compare with, once the screen has stopped changing. The app saves before it draws
+# the result, and drawing can be slow without OpenGL.
+settled() {
+  snapshot "$1"
+  sleep 0.5
+  same "$1"
+}
+look() { await "$2: the screen did not settle first" settled "$1"; }
+about_open() { changed menu && changed register; }
+
+# Every shortcut, each with a result that only it can give. Nearly all end in a save, which always
+# changes the revision in the register file. The register is put back at the end.
+check_shortcuts() {
+  local before count
+  await "the register of the $style style was not drawn" drawn
+  cp "$preview" "$tmpdir/original"
+  count=$(purchases)
+
+  before=$(revision)
+  keys ctrl+s
+  await "Ctrl+S did not save the register" saved_since "$before"
+
+  look register Ctrl+N
+  keys ctrl+n
+  await "Ctrl+N did not open the Add form" changed register
+  write "shortcut-added"
+  look form Ctrl+S
+  keys ctrl+s
+  await "Ctrl+S did not save the new purchase" grep -q "shortcut-added" "$preview"
+  await "Ctrl+S did not close the Add form" changed form
+  (($(purchases) == count + 1)) || die "Ctrl+N did not add one purchase"
+
+  # The new purchase is selected.
+  look register Ctrl+E
+  keys ctrl+e
+  await "Ctrl+E did not open the Edit form" changed register
+  write "revised"
+  look form Ctrl+S
+  before=$(revision)
+  keys ctrl+s
+  await "Ctrl+S did not save the edit" saved_since "$before"
+  await "Ctrl+S did not close the Edit form" changed form
+  grep -Eq "shortcut-added.*revised|revised.*shortcut-added" "$preview" && (($(purchases) == count + 1)) ||
+    die "Ctrl+E did not edit the selected purchase"
+
+  # A change from outside, which a save would overwrite unless it was loaded first.
+  sed -i 's/^budget\t.*/budget\t777700/' "$preview"
+  before=$(revision)
+  keys ctrl+r ctrl+s
+  await "Ctrl+S did not save after Ctrl+R" saved_since "$before"
+  grep -q "^budget[[:space:]]777700$" "$preview" || die "Ctrl+R did not load the changed register"
+
+  # Save is next to the first entry of the menu.
+  look register F10
+  keys F10
+  await "F10 did not open the menu" changed register
+  look menu F10
+  before=$(revision)
+  keys Right Return
+  await "F10 did not open a menu that can save" saved_since "$before"
+  await "F10: the menu did not close after Save" changed menu
+
+  # The About screen, first from the menu, then with its own key. Escape leaves it.
+  look register F10
+  keys F10
+  await "F10 did not open the menu again" changed register
+  look menu F10
+  keys Down Down Right Right Return
+  await "F10 did not open a menu with About" about_open
+  look about F1
+  keys Escape
+  await "Escape did not leave the About screen" same register
+  keys F1
+  await "F1 did not open the About screen" same about
+  keys Escape
+  await "Escape did not leave the About screen after F1" same register
+
+  # If Escape leaves the form open, Ctrl+S adds what was typed.
+  keys ctrl+n
+  await "Ctrl+N did not open the Add form again" changed register
+  write "shortcut-cancelled"
+  before=$(revision)
+  keys Escape ctrl+s
+  await "Ctrl+S did not save after Escape" saved_since "$before"
+  if grep -q "shortcut-cancelled" "$preview"; then die "Escape did not close the Add form"; fi
+
+  cp "$tmpdir/original" "$preview"
+  keys ctrl+r
+  echo "$case $style $size: Ctrl+N, Ctrl+E, Ctrl+S, Ctrl+R, F1, F10 and Escape work"
+}
+
 case "$case" in
   screens | software | wayland)
     prefix="$style"
     [[ "$case" == screens ]] || prefix="$case-$style"
     shoot "$prefix-register"
+    [[ "$case" == screens ]] || check_shortcuts
     keys ctrl+n
     add_form "$prefix"
     keys Escape
