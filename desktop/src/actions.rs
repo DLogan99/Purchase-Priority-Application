@@ -209,12 +209,13 @@ fn say(window: &AppWindow, text: &str) {
 
 /// Like [`say`], for an action that failed.
 fn say_failed(window: &AppWindow, text: &str) {
-    say(window, text);
-    window.global::<App>().set_failed(true);
+    let app = window.global::<App>();
+    app.set_message(text.into());
+    app.set_failed(true);
 }
 
 /// `text`, to show in place of `shown`. Screen readers only announce a text that changes, so the
-/// same one again gets a space at the end, which nobody sees.
+/// same one again gets a space at the end. Not for centred text, which would move.
 fn again(shown: &str, text: &str) -> SharedString {
     if !text.is_empty() && shown == text {
         format!("{text} ").into()
@@ -528,7 +529,7 @@ fn submit_form(window: &AppWindow, desk: &mut Desk) {
             save(window, desk, &done);
         }
         Err(error) => {
-            draft.set_error(again(&draft.get_error(), &error));
+            draft.set_error(error.into());
             draft.set_failures(draft.get_failures() + 1);
         }
     }
