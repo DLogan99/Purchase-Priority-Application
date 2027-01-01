@@ -546,7 +546,8 @@ export component DecoAdd inherits Rectangle {
 
                 // Running result.
                 verdict := Rectangle {
-                    height: root.large ? 44px : 28px;
+                    // A reason for a failed save can need two lines.
+                    height: Draft.error != "" ? (root.large ? 64px : 44px) : (root.large ? 44px : 28px);
                     vertical-stretch: 0;
                     property <string> summary: Draft.error != ""
                         ? Draft.error
@@ -562,6 +563,8 @@ export component DecoAdd inherits Rectangle {
                         width: 100%;
                         text: verdict.summary;
                         horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
                         font-size: root.large ? 22px : 16px;
                         color: Draft.error != "" ? Gilt.rose : Gilt.pale;
                         accessible-live-region: AccessibleLiveness.polite;

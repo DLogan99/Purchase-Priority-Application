@@ -122,11 +122,11 @@ xdotool getmouselocation >/dev/null 2>&1 || die "Xvfb not ready"
 
 window() {
   for _ in {1..150}; do
-    wid=$(xdotool search --onlyvisible --name "$1" 2>/dev/null | head -n 1) || true
+    wid=$(xdotool search --onlyvisible "$1" "$2" 2>/dev/null | head -n 1) || true
     [[ -n "$wid" ]] && break
     sleep 0.1
   done
-  [[ -n "$wid" ]] || die "no window named $1 appeared"
+  [[ -n "$wid" ]] || die "no window with $1 $2 appeared"
   # There is no window manager, so place, size and focus the window directly.
   xdotool windowmove "$wid" 0 0 windowsize "$wid" "$width" "$height"
   sleep 1
@@ -137,7 +137,7 @@ if [[ "$system" == wayland ]]; then
   weston --backend=x11-backend.so --use-pixman --width="$width" --height="$height" \
     --socket=wayland-ppa --idle-time=0 >>"$tmpdir/compositor" 2>&1 &
   compositor=$!
-  window '^Weston Compositor'
+  window --class '^Weston Compositor'
   run=(env WAYLAND_DISPLAY=wayland-ppa "${run[@]}")
 fi
 
@@ -151,7 +151,7 @@ for _ in {1..300}; do
 done
 grep -q "^ppa-slint .*window system $system, renderer $renderer$" "$log" || die "expected $system with $renderer"
 echo "$case $style $size: $(grep "window system" "$log")"
-if [[ "$system" == x11 ]]; then window '^Purchase Priority'; fi
+if [[ "$system" == x11 ]]; then window --name '^Purchase Priority'; fi
 
 keys() { xdotool key --delay 60 "$@"; }
 write() { xdotool type --delay 40 "$1"; }
