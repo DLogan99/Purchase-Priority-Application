@@ -6,6 +6,7 @@ Read `AGENTS.md` before doing any PPA work. Then read the matching role file und
 
 - Verify the live GitHub project #4, the issue status, issue comments, open PRs, and branch before editing. Treat old chat summaries and local notes as potentially stale.
 - Work only on an explicitly assigned task. Check for an existing branch or PR and coordinate with its owner before touching overlapping files.
+- Check out every file before editing it, and check it in when the change is merged or dropped. Follow `Context/File-Checkout.md`.
 - Keep work on a task-specific branch. Do not force-push, merge, or change the project board. The PM or human handles board changes, and only the PM or human may merge after required approvals.
 - Use the issue thread for project updates. Ask the PM when scope, ownership, or approval requirements are unclear.
 
@@ -25,4 +26,4 @@ Read the current README and relevant files before relying on this summary. For U
 
 ## Handoff
 
-Before stopping, report the branch/PR, files changed, checks run, artifact links, remaining blockers, and the next owner. Do not leave a second worker guessing whether a change is in progress or ready for review.
+Before stopping, report the branch/PR, files changed, files still checked out, checks run, artifact links, remaining blockers, and the next owner. Do not leave a second worker guessing whether a change is in progress or ready for review.
