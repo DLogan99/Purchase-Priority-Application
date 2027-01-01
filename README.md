@@ -4,11 +4,12 @@ Purchase Priority is a local Rust desktop app for recording purchases, comparing
 
 ## Linux desktop app
 
-The [GitHub Releases page](https://github.com/DLogan99/Purchase-Priority-Application/releases) is the durable download location. A published release is not yet available. Pull request build artifacts can be downloaded from the [Linux build workflow](https://github.com/DLogan99/Purchase-Priority-Application/actions/workflows/linux-release.yml).
+Download `PPA-linux-x86_64.AppImage` and `SHA256SUMS` from [v0.1.0-beta.3](https://github.com/DLogan99/Purchase-Priority-Application/releases/tag/v0.1.0-beta.3), the current prerelease. All versions are on the [GitHub Releases page](https://github.com/DLogan99/Purchase-Priority-Application/releases).
 
-Run the x86-64 AppImage from a terminal or file manager:
+In the download folder, check the file and run it:
 
 ```sh
+sha256sum -c SHA256SUMS
 chmod +x PPA-linux-x86_64.AppImage
 ./PPA-linux-x86_64.AppImage
 ```
@@ -111,4 +112,4 @@ The CLI accepts repeated `--purchase ID NAME NECESSITY WANT DAYS|- CONSEQUENCE y
 - `src/desktop/` contains the desktop interface and GTK bindings.
 - `packaging/` contains Linux desktop integration assets and the AppImage packaging script.
 
-The pinned toolchain and `Cargo.lock` support reproducible builds. Source builds on Linux need GTK 3 libraries. Use `cargo check --locked` for a compile check and `cargo test --locked` for approved regression tests. The Linux workflow builds the x86-64 AppImage on Ubuntu 22.04-compatible infrastructure. Tagged builds publish a release. No durable tagged release is published yet.
+The pinned toolchain and `Cargo.lock` support reproducible builds. Source builds on Linux need GTK 3 libraries. Use `cargo check --locked` for a compile check and `cargo test --locked` for approved regression tests. The Linux workflow builds the x86-64 AppImage on Ubuntu 22.04-compatible infrastructure. Tagged builds publish a release.
