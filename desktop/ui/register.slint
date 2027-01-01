@@ -1,10 +1,24 @@
-// Data shared by every style. It holds no visual elements: each style owns its whole layout.
+// The contract between the Rust code and every style: the data to show and the actions to offer.
+// It holds no visual elements: each style owns its whole layout.
+//
+// A style draws the register, the form and the About screen. The shared components in
+// dialogs.slint, menu.slint, settings.slint and details.slint appear on top, in the colours and
+// fonts of the style's own look.slint. Nothing behind them reacts while `App.blocked` is true.
 
 export enum Page { register, add, about }
 export enum Style { reactor, deco }
 export enum Verdict { buy, wait, avoid, review }
+// The colour schemes of Reactor, then those of Art Deco.
+export enum Scheme {
+    phosphor, amber, ice,
+    deco-noir, deco-emerald, deco-sapphire, deco-burgundy, deco-ivory
+}
+// What is open on top of the register.
+export enum Sheet { none, menu, sort, settings, details }
 
 export struct Item {
+    id: int,
+    // Place in the order of priority, whatever the register is sorted by.
     rank: int,
     // Rank in Roman numerals, or in digits above 39.
     numeral: string,
@@ -27,10 +41,25 @@ export struct Item {
     spoken: string,
 }
 
+// A message or a question, on top of everything else.
+export global Ask {
+    in property <bool> open;
+    in property <string> title;
+    in property <string> text;
+    // The first answer is the safe one, and Escape chooses it.
+    in property <[string]> answers;
+    callback answer(index: int);
+}
+
 export global App {
     in-out property <Page> page: Page.register;
-    in-out property <Style> style: Style.reactor;
+    in-out property <Sheet> sheet: Sheet.none;
+    in property <Style> style: Style.reactor;
+    in property <Scheme> scheme: Scheme.phosphor;
+    // Something is open on top of the page.
+    out property <bool> blocked: root.sheet != Sheet.none || Ask.open;
 
+    // In the order shown.
     in property <[Item]> items;
     in-out property <int> selected: 0;
     // First item drawn. Both styles draw only what fits, so long registers stay fast.
@@ -49,24 +78,45 @@ export global App {
     in property <int> review-count;
     in property <int> due-count;
 
-    in-out property <string> message;
-    in-out property <bool> failed;
+    // The result of the last action.
+    in property <string> message;
+    in property <bool> failed;
+    // Item count, date, budget, weights and whether everything is saved, in one line.
+    in property <string> status;
+    // There are changes that are not in the file.
+    in property <bool> unsaved;
+    // The values to sort by, such as "Score ↓1" with the direction and priority of its sort.
+    in property <[string]> headings;
 
-    callback reload();
+    // The ten actions. Those for one item use the selected one.
     callback open-add();
+    callback edit();
+    callback remove();
+    callback score-details();
+    callback open-link();
+    callback settings();
+    callback save();
+    callback export-csv();
+    callback restore-csv();
+    callback reload();
 
-    public function switch-style() {
-        root.first = 0;
-        root.style = root.style == Style.reactor ? Style.deco : Style.reactor;
-    }
+    // An index in `headings`. The same one again reverses the order.
+    callback sort-by(heading: int);
+    // Selects the first item that starts with the characters typed so far. Returns false for a
+    // key that is not part of a name. An empty text starts over.
+    callback type-to-find(text: string) -> bool;
+
     public function select(index: int) {
-        if root.items.length > 0 {
+        if !root.blocked && root.items.length > 0 {
             root.selected = clamp(index, 0, root.items.length - 1);
         }
     }
 }
 
+// The Add and Edit form.
 export global Draft {
+    // Changing a saved item instead of adding one.
+    in property <bool> editing;
     in-out property <string> name;
     in-out property <string> price;
     in-out property <string> url;
@@ -101,4 +151,41 @@ export global Draft {
     callback changed-value();
     callback submit();
     callback cancel();
+}
+
+// The Settings form.
+export global Prefs {
+    in property <[string]> style-names;
+    in property <[string]> scheme-names;
+    in-out property <int> style;
+    in-out property <int> scheme;
+    in-out property <string> necessity;
+    in-out property <string> urgency;
+    in-out property <string> want;
+    in-out property <string> budget;
+    in-out property <bool> follow-today;
+    in-out property <string> date;
+    in property <string> path;
+    in property <string> error;
+
+    // Shows the schemes of the chosen style.
+    callback style-picked();
+    callback submit();
+    callback cancel();
+}
+
+export struct Category { name: string, rating: int, highest: bool }
+export struct Part { name: string, rating: int, weight: string, value: string }
+export struct Fact { name: string, value: string }
+
+// How the selected item got its score.
+export global Explain {
+    in property <Item> item;
+    in property <[Category]> necessity;
+    in property <[Category]> want;
+    in property <[Part]> parts;
+    in property <[Fact]> timing;
+    in property <[Fact]> evidence;
+    // These do not change the score.
+    in property <[Fact]> comparison;
 }

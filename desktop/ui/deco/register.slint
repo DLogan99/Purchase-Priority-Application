@@ -1,6 +1,6 @@
 // Art Deco register: a symmetrical theatre hall. The featured item stands centre stage under a
 // fan, with the other purchases as mirrored plaques in two wings, in rank order left to right.
-import { App, Item, Page, Verdict } from "../register.slint";
+import { App, Item, Page, Sheet, Verdict } from "../register.slint";
 import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, Crown, ArrowButton, Pilaster } from "parts.slint";
 
 component Plaque inherits Rectangle {
@@ -231,6 +231,12 @@ export component DecoRegister inherits Rectangle {
             changed count => { self.reveal(); }
             changed shown => { self.reveal(); }
             changed chosen => { self.reveal(); }
+            property <bool> blocked: App.blocked;
+            changed blocked => {
+                if (!self.blocked) {
+                    self.focus();
+                }
+            }
 
             key-pressed(event) => {
                 if (event.modifiers.control || event.modifiers.alt) {
@@ -470,13 +476,14 @@ export component DecoRegister inherits Rectangle {
                 accessible-live-region: AccessibleLiveness.polite;
             }
             ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; primary: true; text: "Add a purchase"; keys: "Ctrl+N"; clicked => { App.open-add(); } }
-            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Reload"; keys: "Ctrl+R"; clicked => { App.reload(); } }
-            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Reactor style"; keys: "Ctrl+T"; clicked => { App.switch-style(); } }
+            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Sort"; clicked => { App.sheet = Sheet.sort; } }
+            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Settings"; clicked => { App.settings(); } }
+            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Menu"; keys: "F10"; clicked => { App.sheet = Sheet.menu; } }
             ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "About"; keys: "F1"; clicked => { App.page = Page.about; } }
             Words {
                 horizontal-stretch: 1;
                 preferred-width: 1px;
-                text: (root.count == 0 ? 0 : App.selected + 1) + " of " + root.count + (root.large ? ", as of " + App.as-of : "");
+                text: (App.unsaved ? "Unsaved, " : "") + (root.count == 0 ? 0 : App.selected + 1) + " of " + root.count + (root.large ? ", as of " + App.as-of : "");
                 color: Gilt.soft;
                 font-size: root.large ? 17px : 14px;
                 horizontal-alignment: right;

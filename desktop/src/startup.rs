@@ -23,6 +23,9 @@ const MESSAGE: &str = "PPA_SLINT_MESSAGE";
 /// Slint's own setting for the renderer. The app reads it but never sets it.
 const RENDERER: &str = "SLINT_BACKEND";
 
+/// Where programs look for libraries first.
+const LIBRARIES: &str = "LD_LIBRARY_PATH";
+
 /// Exit codes of the child process.
 const REPORTED: u8 = 2;
 const NOT_DRAWN: u8 = 3;
@@ -54,6 +57,11 @@ pub fn run(app: fn(Option<String>) -> Result<Outcome, slint::PlatformError>) -> 
     // so there is no other thread that could be reading the environment.
     env::remove_var(CHILD);
     env::remove_var(MESSAGE);
+    // Nor may they load the keyboard libraries of the AppImage. This process read the setting when
+    // it started, so it still finds them.
+    if env::var_os(LIBRARIES).is_some_and(|folder| Some(folder.into()) == keyboard_folder()) {
+        env::remove_var(LIBRARIES);
+    }
     std::panic::set_hook(Box::new(|panic| {
         eprintln!("ppa-slint: {panic}");
         explain(&panic.to_string());
@@ -218,7 +226,7 @@ fn run_child(
             .env_remove("WAYLAND_SOCKET");
     }
     if let Some(folder) = spare_keyboard_libraries(wayland) {
-        command.env("LD_LIBRARY_PATH", folder);
+        command.env(LIBRARIES, folder);
     }
     // SAFETY: prctl only makes a system call, which is allowed between fork and exec.
     unsafe {
@@ -268,6 +276,10 @@ fn judge(status: ExitStatus, output: &[u8]) -> End {
     }
 }
 
+fn keyboard_folder() -> Option<PathBuf> {
+    Some(Path::new(&env::var_os("APPDIR")?).join("usr/lib/keyboard"))
+}
+
 /// The AppImage carries the keyboard libraries only for systems without their own. Newer systems
 /// have newer keyboard data, which the bundled copies cannot read completely.
 fn spare_keyboard_libraries(wayland: bool) -> Option<impl AsRef<OsStr>> {
@@ -277,7 +289,7 @@ fn spare_keyboard_libraries(wayland: bool) -> Option<impl AsRef<OsStr>> {
     } else {
         c"libxkbcommon-x11.so.0"
     };
-    let folder = Path::new(&env::var_os("APPDIR")?).join("usr/lib/keyboard");
+    let folder = keyboard_folder()?;
     // SAFETY: the name is a valid C string, and loading this library has no side effects.
     let found = unsafe { !dlopen(needed.as_ptr(), RTLD_NOW).is_null() };
     (!found && folder.is_dir()).then_some(folder)

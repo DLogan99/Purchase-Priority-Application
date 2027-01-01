@@ -130,7 +130,7 @@ export component ReactorAdd inherits Rectangle {
             spacing: 8px;
             Spoken {
                 horizontal-stretch: 1;
-                text: "ADD ITEM";
+                text: Draft.editing ? "EDIT ITEM" : "ADD ITEM";
                 font-size: root.large ? 28px : 20px;
                 letter-spacing: 2px;
                 color: Steel.bright;
@@ -333,7 +333,7 @@ export component ReactorAdd inherits Rectangle {
             Spoken {
                 x: 10px;
                 width: parent.width - 20px;
-                text: Draft.error == "" ? "Projected before budget. Saving adds the item to the register." : Draft.error;
+                text: Draft.error == "" ? "Projected before budget. " + (Draft.editing ? "Saving changes the item." : "Saving adds the item to the register.") : Draft.error;
                 color: Draft.error == "" ? Steel.muted : #ffd9cf;
                 letter-spacing: 0px;
                 font-size: 15px;

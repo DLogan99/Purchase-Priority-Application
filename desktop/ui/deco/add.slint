@@ -358,7 +358,7 @@ export component DecoAdd inherits Rectangle {
 
         Text {
             height: root.large ? 84px : 46px;
-            text: "A New Purchase";
+            text: Draft.editing ? "Edit Purchase" : "A New Purchase";
             font-family: Gilt.display;
             font-size: root.large ? 50px : 29px;
             color: Gilt.pale;

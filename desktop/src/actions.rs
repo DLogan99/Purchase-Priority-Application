@@ -1,0 +1,658 @@
+//! Every action of the window: what it asks, what it calls in the library, and what it says.
+//!
+//! An action only starts while nothing else is open. A question is answered later, so what to do
+//! with the answer waits in [`Desk::asked`].
+
+use crate::{
+    helpers::{self, Purpose},
+    preview,
+    startup::{self, Outcome},
+    view, App, AppWindow, Ask, Draft, Explain, Page, Prefs, Sheet,
+};
+use purchase_priority::{
+    files,
+    session::{Column, Form, Session, Settings, View, NAME_LIMIT, URL_LIMIT},
+    storage::SavedState,
+};
+use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
+use std::{
+    cell::RefCell,
+    mem,
+    path::Path,
+    rc::{Rc, Weak},
+    time::{Duration, Instant},
+};
+
+/// What the open message or question is about.
+#[derive(Default)]
+enum Asked {
+    /// Only a message.
+    #[default]
+    Nothing,
+    Remove(u32),
+    Restore(Box<SavedState>),
+    Reload,
+    /// The file window is open. The number tells an abandoned one from the current one.
+    File(u32),
+    DiscardForm,
+    Close,
+}
+
+struct Desk {
+    session: Session,
+    /// The register as shown.
+    view: View,
+    /// The open form as it was filled in, and as it was last accepted while typing.
+    form: Option<(Form, Form)>,
+    settings: Option<Settings>,
+    asked: Asked,
+    files_asked: u32,
+    /// The start of an item name, and when its last character was typed.
+    find: (String, Instant),
+    this: Weak<RefCell<Desk>>,
+}
+
+type Action = fn(&AppWindow, &mut Desk);
+
+pub fn connect(window: &AppWindow, mut session: Session) {
+    let view = session.view().expect("the register was checked before");
+    let count = view.rows.len();
+    let desk = Rc::new_cyclic(|this| {
+        RefCell::new(Desk {
+            session,
+            view,
+            form: None,
+            settings: None,
+            asked: Asked::Nothing,
+            files_asked: 0,
+            find: (String::new(), Instant::now()),
+            this: this.clone(),
+        })
+    });
+    view::set_names(&window.global::<Draft>(), &window.global::<Prefs>());
+    show(window, &mut desk.borrow_mut());
+    say(window, &format!("{count} items loaded."));
+
+    // Callbacks hold a weak handle so that the window can close.
+    let run = {
+        let (window, desk) = (window.as_weak(), desk.clone());
+        move |action: Action| {
+            if let Some(window) = window.upgrade() {
+                action(&window, &mut desk.borrow_mut());
+            }
+        }
+    };
+    let always = |action: Action| {
+        let run = run.clone();
+        move || run(action)
+    };
+    // Screen readers can still press a button behind a dialog, so this cannot be left to the window.
+    let in_register = |action: Action| {
+        let (run, window) = (run.clone(), window.as_weak());
+        move || {
+            let free = |app: App| app.get_page() == Page::Register && !app.get_blocked();
+            if window.upgrade().is_some_and(|w| free(w.global())) {
+                run(select_shown);
+                run(action);
+            }
+        }
+    };
+
+    let app = window.global::<App>();
+    app.on_open_add(in_register(add));
+    app.on_edit(in_register(edit));
+    app.on_remove(in_register(remove));
+    app.on_score_details(in_register(details));
+    app.on_open_link(in_register(open_link));
+    app.on_settings(in_register(settings));
+    app.on_save(in_register(|window, desk| {
+        save(window, desk, "Saved.");
+    }));
+    app.on_export_csv(in_register(|window, desk| {
+        choose_file(window, desk, Purpose::Export);
+    }));
+    app.on_restore_csv(in_register(|window, desk| {
+        choose_file(window, desk, Purpose::Restore);
+    }));
+    app.on_reload(in_register(|window, desk| {
+        if desk.session.dirty() {
+            let question = "Discard unsaved changes and reload?";
+            let answers = ["Cancel", "Discard and reload"];
+            ask(
+                window,
+                desk,
+                Asked::Reload,
+                "Reload register",
+                question,
+                &answers,
+            );
+        } else {
+            reload(window, desk);
+        }
+    }));
+    app.on_sort_by({
+        let (window, desk) = (window.as_weak(), desk.clone());
+        move |heading| {
+            if let (Some(window), Some(&column)) =
+                (window.upgrade(), Column::ALL.get(heading as usize))
+            {
+                let desk = &mut *desk.borrow_mut();
+                select_shown(&window, desk);
+                desk.session.sort_by(column);
+                show(&window, desk);
+            }
+        }
+    });
+    app.on_type_to_find({
+        let (window, desk) = (window.as_weak(), desk.clone());
+        move |text| {
+            window
+                .upgrade()
+                .is_some_and(|window| type_to_find(&window, &mut desk.borrow_mut(), &text))
+        }
+    });
+
+    window.global::<Ask>().on_answer({
+        let (window, desk) = (window.as_weak(), desk.clone());
+        move |index| {
+            if let Some(window) = window.upgrade() {
+                answer(&window, &mut desk.borrow_mut(), index);
+            }
+        }
+    });
+    window.window().on_close_requested({
+        let (window, desk) = (window.as_weak(), desk.clone());
+        move || match window.upgrade() {
+            Some(window) => close(&window, &mut desk.borrow_mut()),
+            None => CloseRequestResponse::HideWindow,
+        }
+    });
+
+    let draft = window.global::<Draft>();
+    draft.on_changed_value(always(form_changed));
+    draft.on_submit(always(submit_form));
+    draft.on_cancel(always(|window, desk| {
+        let editing = window.global::<Draft>().get_editing();
+        close_form(window, desk);
+        say(
+            window,
+            if editing {
+                "Nothing was changed."
+            } else {
+                "Nothing was added."
+            },
+        );
+    }));
+    let prefs = window.global::<Prefs>();
+    prefs.on_style_picked(always(|window, desk| {
+        if let Some(settings) = &desk.settings {
+            view::show_schemes(&window.global::<Prefs>(), settings.appearance.scheme);
+        }
+    }));
+    prefs.on_submit(always(submit_settings));
+    prefs.on_cancel(always(close_form));
+}
+
+/// The line that reports the last action.
+fn say(window: &AppWindow, text: &str) {
+    let app = window.global::<App>();
+    app.set_message(text.into());
+    app.set_failed(false);
+}
+
+fn open_ask(window: &AppWindow, title: &str, text: &str, answers: &[&str]) {
+    let ask = window.global::<Ask>();
+    ask.set_title(title.into());
+    ask.set_text(text.into());
+    let answers = answers.iter().map(|&a| SharedString::from(a));
+    ask.set_answers(ModelRc::new(VecModel::from_iter(answers)));
+    ask.set_open(true);
+}
+
+/// Show a message. It never takes the place of a question that is still open.
+fn message(window: &AppWindow, title: &str, text: &str) {
+    if window.global::<Ask>().get_open() {
+        let app = window.global::<App>();
+        app.set_message(format!("{title}: {text}").into());
+        app.set_failed(true);
+    } else {
+        open_ask(window, title, text, &["OK"]);
+    }
+}
+
+/// Ask a question. The first answer is the safe one. [`answer`] acts on the others.
+fn ask(
+    window: &AppWindow,
+    desk: &mut Desk,
+    asked: Asked,
+    title: &str,
+    text: &str,
+    answers: &[&str],
+) {
+    desk.asked = asked;
+    open_ask(window, title, text, answers);
+}
+
+fn answer(window: &AppWindow, desk: &mut Desk, index: i32) {
+    window.global::<Ask>().set_open(false);
+    match (mem::take(&mut desk.asked), index) {
+        (Asked::File(_), _) => say(window, "No file was chosen."),
+        (_, 0) => {}
+        (Asked::Remove(id), _) => {
+            let name = name(desk, id);
+            desk.session.remove(id);
+            save(window, desk, &format!("Removed {name}."));
+        }
+        (Asked::Restore(backup), _) => {
+            desk.session.restore(*backup);
+            let count = desk.session.state().purchases.len();
+            save(window, desk, &format!("Restored {}.", items(count)));
+        }
+        (Asked::Reload, _) => reload(window, desk),
+        (Asked::DiscardForm, _) => {
+            close_form(window, desk);
+            if matches!(close(window, desk), CloseRequestResponse::HideWindow) {
+                let _ = window.hide();
+            }
+        }
+        (Asked::Close, index) => {
+            if index == 1 || save(window, desk, "Saved.") {
+                startup::closing(&Outcome::Finished);
+                let _ = window.hide();
+            }
+        }
+        (Asked::Nothing, _) => {}
+    }
+}
+
+fn items(count: usize) -> String {
+    format!("{count} item{}", if count == 1 { "" } else { "s" })
+}
+
+fn name(desk: &Desk, id: u32) -> String {
+    let mut purchases = desk.session.state().purchases.iter();
+    purchases
+        .find(|p| p.id == id)
+        .map_or_else(String::new, |p| p.name.clone())
+}
+
+/// Tell the session which item is selected in the window.
+fn select_shown(window: &AppWindow, desk: &mut Desk) {
+    let index = window.global::<App>().get_selected() as usize;
+    desk.session.select(desk.view.rows.get(index).map(|r| r.id));
+}
+
+fn show(window: &AppWindow, desk: &mut Desk) {
+    match desk.session.view() {
+        Ok(view) => desk.view = view,
+        Err(error) => return message(window, "Calculation error", &error),
+    }
+    let app = window.global::<App>();
+    // There is always a selected item, unless the register is empty. After a removal it is the one
+    // that took the same place.
+    let last = desk.view.rows.len().saturating_sub(1);
+    let index = desk.view.selected.unwrap_or(app.get_selected() as usize);
+    view::show_register(&app, &desk.session, &desk.view, index.min(last));
+}
+
+/// Save everything and show the result. On failure the changes stay and can be saved again.
+fn save(window: &AppWindow, desk: &mut Desk, done: &str) -> bool {
+    let result = preview::refuse_released(desk.session.path()).and_then(|()| desk.session.save());
+    show(window, desk);
+    match result {
+        Ok(()) => {
+            say(window, done);
+            true
+        }
+        Err(error) => {
+            let app = window.global::<App>();
+            app.set_message("Not saved. Your changes are kept: press Ctrl+S to try again.".into());
+            app.set_failed(true);
+            message(window, "Save failed", &error);
+            false
+        }
+    }
+}
+
+fn reload(window: &AppWindow, desk: &mut Desk) {
+    let result = preview::refuse_released(desk.session.path()).and_then(|()| desk.session.reload());
+    match result {
+        Ok(()) => {
+            show(window, desk);
+            say(
+                window,
+                &format!("Reloaded, {}.", items(desk.view.rows.len())),
+            );
+        }
+        Err(error) => message(window, "Reload failed", &error),
+    }
+}
+
+/// The selected item, or a message under `title` if there is none.
+fn selected(window: &AppWindow, desk: &Desk, title: &str) -> Option<u32> {
+    let selected = desk.session.selected();
+    selected.map_err(|e| message(window, title, &e)).ok()
+}
+
+fn add(window: &AppWindow, desk: &mut Desk) {
+    match desk.session.new_form() {
+        Ok(form) => open_form(window, desk, form, false),
+        Err(error) => message(window, "Date error", &error),
+    }
+}
+
+fn edit(window: &AppWindow, desk: &mut Desk) {
+    const TITLE: &str = "Edit purchase";
+    if let Some(id) = selected(window, desk, TITLE) {
+        match desk.session.edit_form(id) {
+            Ok(form) => open_form(window, desk, form, true),
+            Err(error) => message(window, TITLE, &error),
+        }
+    }
+}
+
+fn remove(window: &AppWindow, desk: &mut Desk) {
+    const TITLE: &str = "Remove purchase";
+    if let Some(id) = selected(window, desk, TITLE) {
+        let question = format!("Remove the selected item?\n\n{}", name(desk, id));
+        ask(
+            window,
+            desk,
+            Asked::Remove(id),
+            TITLE,
+            &question,
+            &["Cancel", "Remove"],
+        );
+    }
+}
+
+fn details(window: &AppWindow, desk: &mut Desk) {
+    const TITLE: &str = "Score details";
+    if let Some(id) = selected(window, desk, TITLE) {
+        match desk.session.details(id) {
+            Ok(details) => {
+                let app = window.global::<App>();
+                view::show_details(&app, &window.global::<Explain>(), &details);
+                app.set_sheet(Sheet::Details);
+            }
+            Err(error) => message(window, TITLE, &error),
+        }
+    }
+}
+
+fn open_link(window: &AppWindow, desk: &mut Desk) {
+    const TITLE: &str = "Open link";
+    let Some(id) = selected(window, desk, TITLE) else {
+        return;
+    };
+    match desk.session.link(id) {
+        Ok(url) => {
+            say(window, &format!("Opening {url}"));
+            let window = window.as_weak();
+            helpers::open_link(url, move |error| {
+                let _ = window.upgrade_in_event_loop(move |window| {
+                    message(&window, "Open link failed", &error);
+                });
+            });
+        }
+        Err(error) => message(window, TITLE, &error),
+    }
+}
+
+fn open_form(window: &AppWindow, desk: &mut Desk, form: Form, editing: bool) {
+    let draft = window.global::<Draft>();
+    draft.set_editing(editing);
+    view::show_form(&draft, &form);
+    desk.form = Some((form.clone(), form));
+    form_changed(window, desk);
+    window.global::<App>().set_page(Page::Add);
+}
+
+/// Close the Add, Edit or Settings form without applying it.
+fn close_form(window: &AppWindow, desk: &mut Desk) {
+    desk.form = None;
+    desk.settings = None;
+    let app = window.global::<App>();
+    app.set_page(Page::Register);
+    app.set_sheet(Sheet::None);
+}
+
+fn form_changed(window: &AppWindow, desk: &mut Desk) {
+    let draft = window.global::<Draft>();
+    let Some((_, last)) = &mut desk.form else {
+        return;
+    };
+    let mut form = view::read_form(&draft, last);
+    draft.set_error("".into());
+    // Refuse what does not fit, instead of cutting off the end of it.
+    if form.name.chars().count() > NAME_LIMIT {
+        form.name.clone_from(&last.name);
+        draft.set_name(last.name.as_str().into());
+        draft.set_error(format!("A name has at most {NAME_LIMIT} characters.").into());
+    }
+    if form.url.chars().count() > URL_LIMIT {
+        form.url.clone_from(&last.url);
+        draft.set_url(last.url.as_str().into());
+        draft.set_error(format!("A link has at most {URL_LIMIT} characters.").into());
+    }
+    match desk.session.preview(&form) {
+        Ok(row) => view::show_preview(&draft, &row),
+        Err(error) => draft.set_error(error.into()),
+    }
+    *last = form;
+}
+
+fn submit_form(window: &AppWindow, desk: &mut Desk) {
+    let draft = window.global::<Draft>();
+    let Some((opened, _)) = &desk.form else {
+        return;
+    };
+    let form = view::read_form(&draft, opened);
+    match desk.session.apply(&form) {
+        Ok(id) => {
+            desk.session.select(Some(id));
+            close_form(window, desk);
+            let done = if draft.get_editing() {
+                "Changed"
+            } else {
+                "Added"
+            };
+            let done = format!("{done} {}.", form.name.trim());
+            save(window, desk, &done);
+        }
+        Err(error) => {
+            draft.set_error(error.into());
+            draft.set_failures(draft.get_failures() + 1);
+        }
+    }
+}
+
+fn settings(window: &AppWindow, desk: &mut Desk) {
+    let settings = desk.session.settings();
+    let path = desk.session.path().display().to_string();
+    view::show_settings(&window.global::<Prefs>(), &settings, &path);
+    desk.settings = Some(settings);
+    window.global::<App>().set_sheet(Sheet::Settings);
+}
+
+fn submit_settings(window: &AppWindow, desk: &mut Desk) {
+    let prefs = window.global::<Prefs>();
+    let Some(opened) = &desk.settings else {
+        return;
+    };
+    let settings = view::read_settings(&prefs, opened);
+    match desk.session.apply_settings(&settings) {
+        Ok(changed) => {
+            close_form(window, desk);
+            if changed {
+                save(window, desk, "Settings saved.");
+            } else {
+                say(window, "No settings were changed.");
+            }
+        }
+        Err(error) => prefs.set_error(error.into()),
+    }
+}
+
+/// Open the desktop's file window. This window stays blocked, but keeps running.
+fn choose_file(window: &AppWindow, desk: &mut Desk, purpose: Purpose) {
+    desk.files_asked += 1;
+    let number = desk.files_asked;
+    let text = "Choose a file in the window that opens.";
+    ask(
+        window,
+        desk,
+        Asked::File(number),
+        purpose.title(),
+        text,
+        &["Stop waiting"],
+    );
+    let file = helpers::choose_file(window.window().window_handle(), purpose);
+    let (window, desk) = (window.as_weak(), desk.this.clone());
+    let result = slint::spawn_local(async move {
+        let file = file.await;
+        let (Some(window), Some(desk)) = (window.upgrade(), desk.upgrade()) else {
+            return;
+        };
+        let desk = &mut *desk.borrow_mut();
+        if !matches!(desk.asked, Asked::File(n) if n == number) {
+            return;
+        }
+        desk.asked = Asked::Nothing;
+        window.global::<Ask>().set_open(false);
+        match (file, purpose) {
+            (Ok(None), _) => say(&window, "No file was chosen."),
+            (Ok(Some(path)), Purpose::Export) => export(&window, desk, &path),
+            (Ok(Some(path)), Purpose::Restore) => restore(&window, desk, &path),
+            (Err(error), Purpose::Export) => message(&window, "Export failed", &error),
+            (Err(error), Purpose::Restore) => message(&window, "Restore failed", &error),
+        }
+    });
+    result.expect("the event loop is running");
+}
+
+fn export(window: &AppWindow, desk: &mut Desk, path: &Path) {
+    let state = desk.session.state();
+    // The file window has already asked about replacing a file that exists. One that appears after
+    // this is not overwritten.
+    let replace = path.symlink_metadata().is_ok();
+    let result = preview::refuse_released(path)
+        .and_then(|()| files::export_csv(state, path, desk.session.path(), replace));
+    match result {
+        Ok(()) => {
+            let count = items(state.purchases.len());
+            say(window, &format!("Exported {count} to {}", path.display()));
+        }
+        Err(error) => message(window, "Export failed", &error),
+    }
+}
+
+fn restore(window: &AppWindow, desk: &mut Desk, path: &Path) {
+    match files::read_backup(path) {
+        Ok(backup) => {
+            let question = format!(
+                "The backup has {}. The register now has {}.\n\nReplace the current register and \
+                 settings with this backup? The restored data will be saved automatically.",
+                items(backup.purchases.len()),
+                items(desk.session.state().purchases.len()),
+            );
+            let asked = Asked::Restore(Box::new(backup));
+            ask(
+                window,
+                desk,
+                asked,
+                "Restore CSV",
+                &question,
+                &["Cancel", "Restore"],
+            );
+        }
+        Err(error) => message(window, "Restore failed", &error),
+    }
+}
+
+/// Add to the item name typed so far, and select the first item that starts with it.
+fn type_to_find(window: &AppWindow, desk: &mut Desk, text: &str) -> bool {
+    const PAUSE: Duration = Duration::from_secs(3);
+    let (typed, last) = &mut desk.find;
+    if text.is_empty() {
+        if !typed.is_empty() {
+            typed.clear();
+            say(window, "");
+        }
+        return true;
+    }
+    if last.elapsed() > PAUSE {
+        typed.clear();
+    }
+    if text == "\u{8}" {
+        typed.pop();
+    } else if text.chars().any(|c| {
+        // Slint sends arrows, function keys and the like as characters for private use.
+        c.is_control() || ('\u{e000}'..='\u{f8ff}').contains(&c)
+    }) || (typed.is_empty() && text == " ")
+    {
+        return false;
+    } else {
+        typed.push_str(text);
+    }
+    *last = Instant::now();
+    let found = desk.view.find(typed).next().map(|row| row.id);
+    if let Some(index) = desk.view.rows.iter().position(|r| Some(r.id) == found) {
+        window.global::<App>().set_selected(index as i32);
+        say(window, &format!("Find: {typed}"));
+    } else if typed.is_empty() {
+        say(window, "");
+    } else {
+        say(window, &format!("No item starts with “{typed}”."));
+    }
+    true
+}
+
+fn close(window: &AppWindow, desk: &mut Desk) -> CloseRequestResponse {
+    let question = window.global::<Ask>();
+    if question.get_open() {
+        if !matches!(desk.asked, Asked::Nothing) {
+            return CloseRequestResponse::KeepWindowShown;
+        }
+        question.set_open(false);
+    }
+    // The entries have no comparison of their own, but their debug text holds all of them.
+    let typed = match (&desk.form, &desk.settings) {
+        (Some((opened, _)), _) => {
+            let form = view::read_form(&window.global::<Draft>(), opened);
+            format!("{opened:?}") != format!("{form:?}")
+        }
+        (_, Some(opened)) => {
+            let settings = view::read_settings(&window.global::<Prefs>(), opened);
+            format!("{opened:?}") != format!("{settings:?}")
+        }
+        _ => false,
+    };
+    const TITLE: &str = "Unsaved changes";
+    if typed {
+        let text = "This form has entries that are not applied. Discard them and close?";
+        ask(
+            window,
+            desk,
+            Asked::DiscardForm,
+            TITLE,
+            text,
+            &["Cancel", "Discard"],
+        );
+        return CloseRequestResponse::KeepWindowShown;
+    }
+    if desk.session.dirty() {
+        let text = "Save changes before closing?";
+        ask(
+            window,
+            desk,
+            Asked::Close,
+            TITLE,
+            text,
+            &["Cancel", "Discard", "Save"],
+        );
+        return CloseRequestResponse::KeepWindowShown;
+    }
+    startup::closing(&Outcome::Finished);
+    CloseRequestResponse::HideWindow
+}

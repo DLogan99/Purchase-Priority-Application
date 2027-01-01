@@ -1,5 +1,5 @@
 // Reactor register: a control console. Each purchase is a rod in a bank, raised by its score.
-import { App, Item, Page } from "../register.slint";
+import { App, Item, Page, Sheet } from "../register.slint";
 import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, PushButton } from "parts.slint";
 
 component Annunciator inherits Rectangle {
@@ -268,11 +268,19 @@ export component ReactorRegister inherits Rectangle {
             }
             VerticalLayout {
                 alignment: center;
-                PushButton { text: "RELOAD"; keys: "Ctrl+R"; clicked => { App.reload(); } }
+                PushButton { text: "EDIT"; keys: "Ctrl+E"; clicked => { App.edit(); } }
             }
             VerticalLayout {
                 alignment: center;
-                PushButton { text: "ART DECO STYLE"; keys: "Ctrl+T"; clicked => { App.switch-style(); } }
+                PushButton { text: "SORT"; clicked => { App.sheet = Sheet.sort; } }
+            }
+            VerticalLayout {
+                alignment: center;
+                PushButton { text: "SETTINGS"; clicked => { App.settings(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                PushButton { text: "MENU"; keys: "F10"; clicked => { App.sheet = Sheet.menu; } }
             }
             VerticalLayout {
                 alignment: center;
@@ -374,6 +382,12 @@ export component ReactorRegister inherits Rectangle {
                     // A reload can leave fewer items than were scrolled past.
                     property <int> count: root.count;
                     changed count => { self.reveal(); }
+                    property <bool> blocked: App.blocked;
+                    changed blocked => {
+                        if (!self.blocked) {
+                            self.focus();
+                        }
+                    }
                     function go(index: int) {
                         App.select(index);
                     }
@@ -586,7 +600,7 @@ export component ReactorRegister inherits Rectangle {
                     accessible-live-region: polite;
                 }
                 Label {
-                    text: "ARROWS SELECT   PGUP/PGDN JUMP   " + (root.count == 0 ? 0 : App.selected + 1) + " OF " + root.count;
+                    text: (App.unsaved ? "UNSAVED   " : "") + "ARROWS SELECT   TYPE TO FIND   " + (root.count == 0 ? 0 : App.selected + 1) + " OF " + root.count;
                     vertical-alignment: center;
                 }
             }
