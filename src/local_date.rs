@@ -30,7 +30,7 @@ pub fn today() -> Result<String, String> {
     let tm = unsafe {
         let now = time(std::ptr::null_mut());
         if localtime_r(&now, tm.as_mut_ptr()).is_null() {
-            return Err("cannot read the local date".into());
+            return Err("Cannot read the local date".into());
         }
         tm.assume_init()
     };
