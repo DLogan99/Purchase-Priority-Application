@@ -482,17 +482,19 @@ impl Session {
         Ok(())
     }
 
-    /// What to do after a failed save if another program changed or deleted the file, because then
-    /// saving again cannot work.
+    /// What to do after a failed save if another program changed, damaged or deleted the file,
+    /// because then saving again cannot work.
     pub fn save_advice(&self) -> Option<&'static str> {
         let missing =
             fs::symlink_metadata(&self.path).is_err_and(|e| e.kind() == ErrorKind::NotFound);
-        if missing && self.state.revision != 0 {
-            return Some("The register was deleted: use Export CSV, then reopen the app and use Restore CSV.");
+        match storage::load(&self.path) {
+            // It was never saved.
+            _ if missing && self.state.revision == 0 => None,
+            _ if missing => Some("The register was deleted: use Export CSV, then reopen the app and use Restore CSV."),
+            Err(_) => Some("The register can no longer be read: use Export CSV to keep your items."),
+            Ok(saved) if saved.revision != self.state.revision => Some("Another program changed the register: use Reload, or Export CSV first to keep your changes."),
+            Ok(_) => None,
         }
-        storage::load(&self.path)
-            .is_ok_and(|saved| saved.revision != self.state.revision)
-            .then_some("Another program changed the register: use Reload, or Export CSV first to keep your changes.")
     }
 
     /// Go back to the file, dropping unsaved changes. On failure nothing changes.
