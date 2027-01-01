@@ -32,6 +32,7 @@ export component MenuSheet inherits Board {
         }
     }
     Tiles {
+        label: "Actions";
         // Row by row, under the three titles.
         tiles: [
             { text: "Add", keys: "Ctrl+N" }, { text: "Save", keys: "Ctrl+S" }, { text: "Sort" },
@@ -89,6 +90,7 @@ export component SortSheet inherits Board {
         horizontal-alignment: center;
     }
     Tiles {
+        label: "Values to sort by";
         // Eleven headings, so the last place is free for the way out.
         tiles: [
             { text: App.headings[0] }, { text: App.headings[1] }, { text: App.headings[2] },

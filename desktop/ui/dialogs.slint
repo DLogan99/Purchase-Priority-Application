@@ -100,6 +100,8 @@ component Pointed inherits Path {
 export component Board inherits Rectangle {
     in property <string> title;
     in property <length> board-width: 480px;
+    // Screen readers announce the title when the dialog opens.
+    in property <AccessibleLiveness> title-liveness: polite;
     background: Skin.palette.bg.with-alpha(78%);
     TouchArea {
         scroll-event => { accept }
@@ -151,6 +153,8 @@ export component Board inherits Rectangle {
             spacing: 12px;
             Spoken {
                 text: Skin.caption(root.title);
+                accessible-label: root.title;
+                accessible-live-region: root.title-liveness;
                 font-family: Skin.look.title-font;
                 // A purchase name can have 120 characters.
                 font-size: Skin.look.title-size * (root.title.character-count > 60 ? 75% : 100%);
@@ -259,7 +263,10 @@ export component DialogButton inherits Rectangle {
 }
 
 // Holds the keyboard for a dialog that only has buttons, and moves between them. No key gets out.
+// Only the buttons may be accessible here, because `current` also tells screen readers which has the focus.
 export component ButtonKeys inherits FocusScope {
+    // What the buttons are for. Not the title, which would then be read twice.
+    in property <string> label;
     in property <int> count: 1;
     // How many buttons stand side by side.
     in property <int> columns: 1;
@@ -269,6 +276,9 @@ export component ButtonKeys inherits FocusScope {
     property <bool> asking: Ask.open;
     callback chosen(index: int);
     callback escaped();
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.label;
+    accessible-delegate-focus: root.current;
 
     init => { self.focus(); }
     changed asking => {
@@ -304,6 +314,8 @@ export component ButtonKeys inherits FocusScope {
 // A message or a question.
 export component AskDialog inherits Board {
     title: Ask.title;
+    // The buttons carry the title here, so that it does not compete with the text.
+    title-liveness: off;
     board-width: 540px;
     Spoken {
         text: Ask.text;
@@ -313,6 +325,7 @@ export component AskDialog inherits Board {
         accessible-live-region: AccessibleLiveness.assertive;
     }
     keys := ButtonKeys {
+        label: Ask.title;
         topmost: true;
         current <=> Ask.current;
         count: Ask.answers.length;
