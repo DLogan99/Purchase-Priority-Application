@@ -28,6 +28,11 @@ harness = false
 
 [dependencies]
 
+# Newer Rust rejects three harmless expressions in the GTK code, which stays as it is until it is
+# removed. Delete this with it.
+[lints.rust]
+dangerous_implicit_autorefs = "warn"
+
 # For the Slint preview only, so the GTK build keeps its settings.
 [profile.preview]
 inherits = "release"

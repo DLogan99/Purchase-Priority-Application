@@ -76,7 +76,7 @@ stop() {
 trap stop EXIT
 die() {
   echo "$case $style $size: $1" >&2
-  cat "$log" >&2 || true
+  cat "$log" "$tmpdir/compositor" >&2 2>/dev/null || true
   exit 1
 }
 if (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null; then die "the network is reachable"; fi
@@ -135,7 +135,7 @@ window() {
 if [[ "$system" == wayland ]]; then
   # A Wayland compositor that draws into the X server.
   weston --backend=x11-backend.so --use-pixman --width="$width" --height="$height" \
-    --socket=wayland-ppa --idle-time=0 >>"$tmpdir/weston" 2>&1 &
+    --socket=wayland-ppa --idle-time=0 >>"$tmpdir/compositor" 2>&1 &
   compositor=$!
   window '^Weston Compositor'
   run=(env WAYLAND_DISPLAY=wayland-ppa "${run[@]}")
