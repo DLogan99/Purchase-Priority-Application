@@ -37,7 +37,8 @@ own_screens() {
   cp "$preview" "$tmpdir/before"
   for scheme in "${schemes[@]}"; do
     change_register "/^appearance/ { \$3 = \"$scheme\" } { print }"
-    shoot "own-$scheme-register"
+    # The shared script already takes these in the small window.
+    [[ "$size" == 1060x540 ]] || shoot "own-$scheme-register"
     keys ctrl+e
     shoot "own-$scheme-edit"
     keys Escape F1

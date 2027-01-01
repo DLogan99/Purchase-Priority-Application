@@ -207,7 +207,9 @@ component Pelmet inherits HorizontalLayout {
             for heading[i] in App.headings: swag := Rectangle {
                 property <bool> marked: swags.has-focus && i == swags.current;
                 horizontal-stretch: 1;
-                min-width: caption.preferred-width + 10px;
+                // Headings of any length share the width.
+                min-width: 1px;
+                preferred-width: caption.preferred-width + 10px;
                 accessible-role: AccessibleRole.button;
                 accessible-label: heading;
                 accessible-action-default => { swags.sort(i); }
@@ -340,7 +342,7 @@ export component DecoRegister inherits Rectangle {
         key-pressed(event) => {
             if (!event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
                 && App.type-to-find(event.text)) {
-                hall.focus();
+                hall.take-keyboard();
                 return accept;
             }
             reject
@@ -478,11 +480,15 @@ export component DecoRegister inherits Rectangle {
                         }
                         App.first = clamp(floor(App.first / 2) * 2, 0, self.last-first);
                     }
-                    init => {
-                        self.reveal();
+                    // Not while something is open on top, which needs it.
+                    public function take-keyboard() {
                         if (!App.blocked) {
                             self.focus();
                         }
+                    }
+                    init => {
+                        self.reveal();
+                        self.take-keyboard();
                     }
                     // A reload can leave fewer items than were scrolled past.
                     property <int> count: root.count;
@@ -490,11 +496,7 @@ export component DecoRegister inherits Rectangle {
                     changed shown => { self.reveal(); }
                     changed chosen => { self.reveal(); }
                     property <bool> blocked: App.blocked;
-                    changed blocked => {
-                        if (!self.blocked) {
-                            self.focus();
-                        }
-                    }
+                    changed blocked => { self.take-keyboard(); }
 
                     key-pressed(event) => {
                         if (event.modifiers.control || event.modifiers.alt) {
@@ -558,7 +560,7 @@ export component DecoRegister inherits Rectangle {
                             chosen: self.at == App.selected;
                             focused: hall.has-focus;
                             picked => {
-                                hall.focus();
+                                hall.take-keyboard();
                                 App.select(self.at);
                             }
                             accessible-role: AccessibleRole.list-item;
@@ -800,7 +802,7 @@ export component DecoRegister inherits Rectangle {
                     x: parent.width - self.width;
                     width: foyer.side;
                     spacing: 6px * root.zoom;
-                    Usher { zoom: root.zoom; left => { hall.focus(); } }
+                    Usher { zoom: root.zoom; left => { hall.take-keyboard(); } }
                     Plate { text-size: 14px * root.zoom; text: "Settings"; clicked => { App.settings(); } }
                     Plate {
                         text-size: 14px * root.zoom;

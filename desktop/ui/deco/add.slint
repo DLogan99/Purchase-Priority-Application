@@ -418,13 +418,15 @@ export component DecoAdd inherits Rectangle {
                 color: Gilt.pale;
             }
             if Draft.editing: VerticalLayout {
+                y: 0;
                 width: parent.width - 2 * 190px * root.zoom;
+                height: 42px * root.zoom;
                 alignment: center;
-                spacing: 2px * root.zoom;
+                spacing: 1px * root.zoom;
                 Text {
                     text: "Edit Purchase";
                     font-family: Gilt.display;
-                    font-size: 24px * root.zoom;
+                    font-size: 22px * root.zoom;
                     color: Gilt.pale;
                     horizontal-alignment: center;
                 }
