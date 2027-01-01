@@ -2,25 +2,24 @@
 
 ## Settings
 
-The settings panel controls the budget, scoring weights, reference date and desktop appearance. Settings has separate Appearance, Scoring, and Budget & date tabs. The data file location is shown for reference. Apply changes to the current register, then save to retain them locally.
+One window holds the style and color scheme, the scoring weights, the budget, the reference date, and the **Install desktop icon** action. It shows where the data file is. **Apply** saves the changes.
 
-## Layouts
+## Styles
 
-- Reactor uses labeled control sections and a compact instrument-style register.
-- Modern uses summary cards and a spacious register.
-- Minimal uses a compact toolbar and register with reduced visual chrome.
-- Art Deco: Grand Lobby centers the title and status over a framed register between two piers.
-- Art Deco: Medallions shows live item and remaining budget badges beside the title.
+Each style draws its own register, Add and Edit form and About screen, in `desktop/ui/reactor/` and `desktop/ui/deco/`. The menu, settings and other dialogs are shared and take the colors and fonts of the style.
+
+- Reactor is a control console: each purchase is a rod, with gauges for the budget.
+- Art Deco is a theater: the selected purchase is on the stage, with the others in rows on both sides.
+
+Modern and Minimal will return later with designs of their own.
 
 ## Color schemes
 
-Schemes depend on the style family, giving nineteen combinations:
+- Reactor: Phosphor (default), Amber and Ice.
+- Art Deco: Gilded Noir (default), Emerald, Sapphire, Burgundy and Ivory, which is light.
 
-- Reactor, Modern and Minimal: Phosphor (default), Amber and Ice.
-- Both Art Deco styles: Gilded Noir (default), Emerald, Sapphire, Burgundy and Ivory, which is light.
-
-A saved scheme from the other family loads as the style's default. All themes are bundled for offline use and retain visible keyboard focus and selection. The GTK check loads every style with every scheme and checks keyboard shortcuts.
+Everything is bundled for offline use, and keyboard focus and selection stay visible in every scheme.
 
 ## Storage
 
-Appearance is saved with the register. Older snapshots use Reactor and Phosphor by default. Scoring and budget calculations remain unchanged.
+Appearance is saved with the register. Older registers without it use Reactor and Phosphor. The styles of earlier versions still load: Modern and Minimal open in Reactor, Grand Lobby and Medallions in Art Deco. The saved name stays until the user picks another style. A saved scheme that doesn't belong to the style loads as its default.
