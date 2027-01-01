@@ -1,0 +1,114 @@
+// How the selected item got its score, all in one view.
+import { App, Category, Explain, Fact, Sheet } from "register.slint";
+import { Board, ButtonKeys, DialogButton, Letters, SectionTitle, Skin, Spoken } from "dialogs.slint";
+
+component Row inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    in property <bool> strong;
+    vertical-stretch: 0;
+    spacing: 8px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.name + ": " + root.value;
+    Letters {
+        horizontal-stretch: 1;
+        text: root.name;
+        font-size: Skin.look.font-size - 2px;
+        color: root.strong ? Skin.palette.heading : Skin.palette.muted;
+    }
+    Letters {
+        text: root.value;
+        font-size: Skin.look.font-size - 2px;
+        color: root.strong ? Skin.palette.accent : Skin.palette.text;
+        horizontal-alignment: right;
+    }
+}
+
+component Categories inherits VerticalLayout {
+    in property <string> title;
+    in property <[Category]> categories;
+    spacing: 4px;
+    alignment: start;
+    SectionTitle { text: root.title; }
+    for category in root.categories: Row {
+        name: category.name;
+        value: (category.highest ? "highest   " : "") + category.rating + " / 5";
+        strong: category.highest;
+    }
+}
+
+component Facts inherits VerticalLayout {
+    in property <string> title;
+    in property <[Fact]> facts;
+    spacing: 4px;
+    alignment: start;
+    SectionTitle { text: root.title; }
+    for fact in root.facts: Row {
+        name: fact.name;
+        value: fact.value;
+    }
+}
+
+export component DetailsSheet inherits Board {
+    title: Explain.item.name;
+    board-width: 980px;
+    Spoken {
+        text: Explain.item.recommendation + "  ·  " + Explain.item.budget + "  ·  score " + Explain.item.score + "\n" + Explain.item.reason;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 28px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            spacing: 14px;
+            alignment: start;
+            Categories { title: "Necessity"; categories: Explain.necessity; }
+            Categories { title: "Want"; categories: Explain.want; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            spacing: 14px;
+            alignment: start;
+            VerticalLayout {
+                spacing: 4px;
+                SectionTitle { text: "Score"; }
+                for part in Explain.parts: Row {
+                    name: part.name;
+                    value: part.rating + " × " + part.weight + " = " + part.value;
+                }
+                Row {
+                    name: "Total";
+                    value: Explain.item.score;
+                    strong: true;
+                }
+            }
+            Facts { title: "Timing"; facts: Explain.timing; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            spacing: 14px;
+            alignment: start;
+            Facts { title: "Evidence"; facts: Explain.evidence; }
+            Facts { title: "Comparison, no effect on the score"; facts: Explain.comparison; }
+        }
+    }
+    ButtonKeys {
+        label: "Score details";
+        height: 36px;
+        chosen => { App.sheet = Sheet.none; }
+        escaped => { App.sheet = Sheet.none; }
+        HorizontalLayout {
+            alignment: center;
+            DialogButton {
+                text: "Close";
+                keys: "Esc";
+                focused: true;
+                clicked => { App.sheet = Sheet.none; }
+            }
+        }
+    }
+}

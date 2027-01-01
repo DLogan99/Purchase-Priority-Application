@@ -1,0 +1,35 @@
+name: Dependency checks
+
+# Licences, security advisories and crate sources of the app (#102), with the rules in deny.toml.
+# Runs when the dependencies or the rules change, and weekly for new advisories. GitHub runs the
+# weekly schedule only from the default branch.
+"on":
+  pull_request:
+    paths: [Cargo.lock, deny.toml, .github/workflows/dependencies.yml]
+  push:
+    branches: [master, codex/slint]
+    paths: [Cargo.lock, deny.toml, .github/workflows/dependencies.yml]
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deny:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust
+        run: |
+          toolchain=$(awk -F '"' '/^channel = / {print $2}' rust-toolchain.toml)
+          test -n "$toolchain"
+          rustup toolchain install "$toolchain" --profile minimal
+      - name: Install cargo-deny
+        run: cargo install --locked --version 0.22.3 cargo-deny
+      - name: Check licences, advisories, bans and sources
+        # A vulnerability or an unlisted licence fails. Unmaintained crates only warn.
+        run: cargo deny --workspace --locked check --warn unmaintained

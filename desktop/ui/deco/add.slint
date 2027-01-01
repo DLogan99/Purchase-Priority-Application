@@ -1,0 +1,659 @@
+// Art Deco form: a programme in four acts, one shown at a time, with ratings set in rows of
+// lozenges. Editing is a return engagement: two ticket stubs say which purchase it is, and the
+// result is compared with the saved one.
+import { App, Ask, Draft, Item } from "../register.slint";
+import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, ArrowButton, Pilaster, TicketShape } from "parts.slint";
+
+component ActTab inherits Rectangle {
+    in property <string> numeral;
+    in property <string> title;
+    in property <bool> current;
+    in property <float> zoom: 1;
+    callback chosen();
+    horizontal-stretch: 1;
+    accessible-role: AccessibleRole.tab;
+    accessible-label: root.title;
+    accessible-item-selected: root.current;
+    accessible-item-selectable: true;
+    accessible-action-default => { root.chosen(); }
+    // An arch: the tab stands on the panel below it.
+    arch := Path {
+        property <float> w: self.width / 1px;
+        property <float> h: self.height / 1px;
+        viewbox-width: self.w;
+        viewbox-height: self.h;
+        fit: ImageFit.fill;
+        fill: root.current ? Gilt.metal
+            : touch.has-hover ? Gilt.hover : Gilt.plaque;
+        stroke: scope.has-focus ? Gilt.cream : root.current ? Gilt.pale : Gilt.bronze;
+        stroke-width: scope.has-focus ? 3px : 1px;
+        MoveTo { x: 1; y: arch.h; }
+        LineTo { x: 1; y: 16; }
+        LineTo { x: 9; y: 16; }
+        LineTo { x: 9; y: 8; }
+        LineTo { x: 18; y: 8; }
+        LineTo { x: 18; y: 1.5; }
+        LineTo { x: arch.w - 18; y: 1.5; }
+        LineTo { x: arch.w - 18; y: 8; }
+        LineTo { x: arch.w - 9; y: 8; }
+        LineTo { x: arch.w - 9; y: 16; }
+        LineTo { x: arch.w - 1; y: 16; }
+        LineTo { x: arch.w - 1; y: arch.h; }
+        Close { }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        Text {
+            text: root.numeral;
+            font-family: Gilt.display;
+            font-size: 19px * root.zoom;
+            vertical-alignment: center;
+            color: root.current ? Gilt.on-gold : Gilt.pale;
+            accessible-role: AccessibleRole.none;
+        }
+        Words {
+            text: root.title;
+            font-size: 16px * root.zoom;
+            vertical-alignment: center;
+            font-weight: 700;
+            overflow: clip;
+            color: root.current ? Gilt.on-gold : Gilt.cream;
+        }
+    }
+    touch := TouchArea { clicked => { root.chosen(); } }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.chosen();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// Centred entry written on a gold rule.
+component Inscription inherits Rectangle {
+    // The entry that takes the keyboard when its page opens, and after a question over the form.
+    in property <bool> first;
+    property <bool> asking: Ask.open;
+    init => {
+        if (root.first) {
+            input.focus();
+        }
+    }
+    changed asking => {
+        if (root.first && !root.asking) {
+            input.focus();
+        }
+    }
+    in property <string> label;
+    in property <string> placeholder;
+    in property <float> zoom: 1;
+    in-out property <string> value <=> input.text;
+    callback edited();
+    forward-focus: input;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    height: 64px * root.zoom;
+    vertical-stretch: 0;
+    accessible-role: AccessibleRole.text-input;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-placeholder-text: root.placeholder;
+    accessible-action-set-value(text) => {
+        root.value = text;
+        root.edited();
+    }
+    Words {
+        y: 0;
+        width: 100%;
+        text: root.label;
+        font-size: 14px * root.zoom;
+        horizontal-alignment: center;
+        color: input.has-focus ? Gilt.pale : Gilt.soft;
+    }
+    Rectangle {
+        y: 21px * root.zoom;
+        height: parent.height - self.y - 6px;
+        background: input.has-focus ? Gilt.theatre.well-focus : Gilt.theatre.well;
+        Rectangle {
+            y: parent.height - self.height;
+            height: input.has-focus ? 3px : 1px;
+            background: input.has-focus ? Gilt.cream : Gilt.gold;
+        }
+        view := Rectangle {
+            x: 8px;
+            width: parent.width - 16px;
+            clip: true;
+            // Hidden while typing, since the centred cursor would cut through it.
+            if input.text == "" && !input.has-focus: Words {
+                width: 100%;
+                text: root.placeholder;
+                font-size: 15px * root.zoom;
+                font-weight: 400;
+                horizontal-alignment: center;
+                color: Gilt.soft;
+            }
+            input := TextInput {
+                property <length> scroll;
+                x: min(0px, max(parent.width - self.width - 2px, self.scroll));
+                width: max(parent.width - 2px, self.preferred-width);
+                height: 100%;
+                font-family: Gilt.body;
+                font-size: 19px * root.zoom;
+                font-weight: 600;
+                color: Gilt.cream;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                selection-background-color: Gilt.gold;
+                selection-foreground-color: Gilt.on-gold;
+                accessible-role: AccessibleRole.none;
+                edited => { root.edited(); }
+                cursor-position-changed(cursor) => {
+                    if (cursor.x + self.scroll < 0px) {
+                        self.scroll = -cursor.x;
+                    } else if (cursor.x + self.scroll > view.width - 4px) {
+                        self.scroll = view.width - 4px - cursor.x;
+                    }
+                }
+            }
+        }
+    }
+    // Diamond at each end of the rule.
+    for side in 2: Path {
+        x: side == 0 ? -4px : parent.width - 4px;
+        y: parent.height - 11px;
+        width: 8px;
+        height: 8px;
+        viewbox-width: 8;
+        viewbox-height: 8;
+        commands: "M 4 0 L 8 4 L 4 8 L 0 4 Z";
+        fill: input.has-focus ? Gilt.cream : Gilt.gold;
+    }
+}
+
+// Label, lozenges and meaning on one centred axis.
+component RatingRow inherits Rectangle {
+    // The entry that takes the keyboard when its page opens, and after a question over the form.
+    in property <bool> first;
+    property <bool> asking: Ask.open;
+    init => {
+        if (root.first) {
+            scope.focus();
+        }
+    }
+    changed asking => {
+        if (root.first && !root.asking) {
+            scope.focus();
+        }
+    }
+    in property <string> label;
+    in property <string> meaning;
+    in property <int> value;
+    in property <float> zoom: 1;
+    callback picked(value: int);
+    forward-focus: scope;
+    height: 36px * root.zoom;
+    vertical-stretch: 0;
+    property <length> gem: 21px * root.zoom;
+    property <length> side: (root.width - gems.width) / 2 - 22px * root.zoom;
+    function set(value: int) {
+        root.picked(clamp(value, 0, 5));
+    }
+
+    accessible-role: AccessibleRole.slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-description: root.meaning;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 5;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.set(root.value + 1); }
+    accessible-action-decrement => { root.set(root.value - 1); }
+
+    if scope.has-focus: Stepped {
+        width: 100%;
+        height: 100%;
+        step: 4px;
+        fill: Gilt.chosen;
+        stroke: Gilt.cream;
+        stroke-width: 2px;
+    }
+    Words {
+        x: 14px;
+        width: root.side - 14px;
+        text: root.label;
+        font-size: 16px * root.zoom;
+        horizontal-alignment: right;
+        color: Gilt.cream;
+    }
+    gems := Lozenges {
+        value: root.value;
+        size: root.gem;
+    }
+    Words {
+        x: parent.width - root.side;
+        width: root.side - 10px;
+        text: root.meaning;
+        font-size: 14px * root.zoom;
+        font-weight: 400;
+        color: root.value > 0 ? Gilt.pale : Gilt.soft;
+    }
+    TouchArea {
+        clicked => {
+            scope.focus();
+            // A second click on the last filled lozenge lowers the rating.
+            if (self.mouse-x > gems.x - 10px && self.mouse-x < gems.x + gems.width + 10px) {
+                root.set(clamp(floor((self.mouse-x - gems.x) / (root.gem + 4px)), 0, 4) + 1 == root.value
+                    ? root.value - 1
+                    : clamp(floor((self.mouse-x - gems.x) / (root.gem + 4px)), 0, 4) + 1);
+            }
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt) {
+                return reject;
+            }
+            if (event.text == Key.RightArrow) {
+                root.set(root.value + 1);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.set(root.value - 1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.set(0);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.set(5);
+                return accept;
+            }
+            if (event.text >= "0" && event.text <= "5") {
+                root.set(event.text.to-float());
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// One choice from a short list, all options visible.
+component Choices inherits Rectangle {
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> value;
+    in property <float> zoom: 1;
+    callback picked(value: int);
+    forward-focus: scope;
+    height: 58px * root.zoom;
+    vertical-stretch: 0;
+    accessible-role: AccessibleRole.radio-group;
+    accessible-label: root.label;
+    accessible-item-count: root.options.length;
+    Words {
+        y: 0;
+        width: 100%;
+        text: root.label;
+        font-size: 14px * root.zoom;
+        horizontal-alignment: center;
+        color: scope.has-focus ? Gilt.pale : Gilt.soft;
+    }
+    frame := Rectangle {
+        y: 20px * root.zoom;
+        height: parent.height - self.y - 4px;
+        border-width: scope.has-focus ? 3px : 1px;
+        border-color: scope.has-focus ? Gilt.cream : Gilt.bronze;
+        background: Gilt.theatre.well;
+        for option[i] in root.options: Rectangle {
+            property <length> cell: (frame.width - 6px) / root.options.length;
+            x: 3px + i * self.cell;
+            y: 3px;
+            width: self.cell;
+            height: parent.height - 6px;
+            background: i == root.value ? Gilt.gold : transparent;
+            accessible-role: AccessibleRole.radio-button;
+            accessible-label: option;
+            accessible-checkable: true;
+            accessible-checked: i == root.value;
+            accessible-action-default => { root.picked(i); }
+            Words {
+                width: parent.width - 6px;
+                text: option;
+                font-size: 14px * root.zoom;
+                horizontal-alignment: center;
+                color: i == root.value ? Gilt.on-gold : Gilt.text;
+            }
+            TouchArea {
+                clicked => {
+                    scope.focus();
+                    root.picked(i);
+                }
+            }
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt) {
+                return reject;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
+                root.picked(min(root.options.length - 1, root.value + 1));
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+                root.picked(max(0, root.value - 1));
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// A fact about the saved purchase that the form cannot change.
+component Stub inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <float> zoom: 1;
+    width: 160px * root.zoom;
+    height: 32px * root.zoom;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label + " " + root.value;
+    TicketShape {
+        width: 100%;
+        height: 100%;
+        fill: Gilt.plaque;
+        stroke: Gilt.gold;
+        stroke-width: 1px;
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 7px * root.zoom;
+        Words { text: root.label; font-size: 14px * root.zoom; color: Gilt.soft; vertical-alignment: center; }
+        Words { text: root.value; font-size: 16px * root.zoom; font-weight: 700; color: Gilt.cream; vertical-alignment: center; }
+    }
+}
+
+export component DecoAdd inherits Rectangle {
+    property <float> zoom: Gilt.zoom(root.width, root.height);
+    in-out property <int> act: 0;
+    // The purchase being edited stays selected while the form is open.
+    property <Item> saved: App.items[App.selected];
+    property <int> failures: Draft.failures;
+    // Only the first act has entries that can be rejected.
+    changed failures => { root.act = 0; }
+
+    Sunburst {
+        width: 100%;
+        height: 100%;
+    }
+
+    for side in 2: Pilaster {
+        x: side == 0 ? 24px * root.zoom : parent.width - self.width - 24px * root.zoom;
+        y: 16px * root.zoom;
+        height: parent.height - 2 * self.y;
+    }
+
+    VerticalLayout {
+        x: 66px * root.zoom;
+        y: 0;
+        width: parent.width - 2 * self.x;
+        height: 100%;
+        padding-top: 8px * root.zoom;
+        padding-bottom: 12px * root.zoom;
+
+        Rectangle {
+            height: 46px * root.zoom;
+            if !Draft.editing: Text {
+                text: "A New Purchase";
+                font-family: Gilt.display;
+                font-size: 29px * root.zoom;
+                color: Gilt.pale;
+            }
+            if Draft.editing: VerticalLayout {
+                y: 0;
+                width: parent.width - 2 * 190px * root.zoom;
+                height: 42px * root.zoom;
+                alignment: center;
+                spacing: 1px * root.zoom;
+                Text {
+                    text: "Edit Purchase";
+                    font-family: Gilt.display;
+                    font-size: 22px * root.zoom;
+                    color: Gilt.pale;
+                    horizontal-alignment: center;
+                }
+                // The name as saved, which the later acts do not show.
+                Spoken {
+                    text: root.saved.name;
+                    font-size: 14px * root.zoom;
+                    color: Gilt.soft;
+                    horizontal-alignment: center;
+                }
+            }
+            if Draft.editing: Stub { x: 16px * root.zoom; zoom: root.zoom; label: "No."; value: root.saved.id; }
+            if Draft.editing: Stub { x: parent.width - self.width - 16px * root.zoom; zoom: root.zoom; label: "Added"; value: root.saved.added; }
+        }
+        HorizontalLayout {
+            height: 38px * root.zoom;
+            padding-left: 16px * root.zoom;
+            padding-right: self.padding-left;
+            spacing: 4px;
+            accessible-role: AccessibleRole.tab-list;
+            accessible-label: "Form sections";
+            for tab[i] in [
+                { numeral: "I", title: "Item" },
+                { numeral: "II", title: "Necessity" },
+                { numeral: "III", title: "Want" },
+                { numeral: "IV", title: "Evidence" },
+            ]: ActTab {
+                preferred-width: 1px;
+                min-width: 1px;
+                numeral: tab.numeral;
+                title: tab.title;
+                current: i == root.act;
+                 zoom: root.zoom;
+                chosen => { root.act = i; }
+            }
+        }
+        panel := Rectangle {
+            vertical-stretch: 1;
+            Stepped {
+                width: 100%;
+                height: 100%;
+                step: 8px * root.zoom;
+                fill: Gilt.stage;
+                stroke-width: 2px;
+            }
+            Stepped {
+                width: parent.width - 12px;
+                height: parent.height - 12px;
+                step: 8px * root.zoom;
+                stroke: Gilt.gold.with-alpha(44%);
+            }
+
+            VerticalLayout {
+                x: 40px * root.zoom;
+                y: 0;
+                width: parent.width - 2 * self.x;
+                height: 100%;
+                padding-top: 20px * root.zoom;
+                padding-bottom: 16px * root.zoom;
+                spacing: 10px * root.zoom;
+
+                if root.act == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: space-around;
+                    Inscription {
+                         zoom: root.zoom;
+                        label: "Name of the item";
+                        placeholder: "Required";
+                        value <=> Draft.name;
+                        edited => { Draft.changed-value(); }
+                        first: true;
+                    }
+                    HorizontalLayout {
+                        spacing: 30px * root.zoom;
+                        Inscription {
+                             zoom: root.zoom;
+                            label: "Cost in USD";
+                            placeholder: "Blank if unknown";
+                            value <=> Draft.price;
+                            edited => { Draft.changed-value(); }
+                        }
+                        Inscription {
+                             zoom: root.zoom;
+                            label: "Days until needed";
+                            placeholder: "Blank if no deadline";
+                            value <=> Draft.days;
+                            edited => { Draft.changed-value(); }
+                        }
+                        Inscription {
+                             zoom: root.zoom;
+                            label: "Lead days to obtain it";
+                            value <=> Draft.lead;
+                            edited => { Draft.changed-value(); }
+                        }
+                    }
+                    Inscription {
+                         zoom: root.zoom;
+                        label: "Product link";
+                        placeholder: "Optional, https://...";
+                        value <=> Draft.url;
+                        edited => { Draft.changed-value(); }
+                    }
+                }
+                if root.act == 1: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: space-around;
+                    Spoken {
+                        text: "Disruption left after using alternatives. The highest rating counts.";
+                        font-size: 15px * root.zoom;
+                        horizontal-alignment: center;
+                        color: Gilt.soft;
+                    }
+                    for name[i] in Draft.necessity-names: RatingRow {
+                         zoom: root.zoom;
+                        label: name;
+                        value: Draft.necessity[i];
+                        meaning: Draft.necessity-texts[i][Draft.necessity[i]];
+                        picked(value) => {
+                            Draft.necessity[i] = value;
+                            Draft.changed-value();
+                        }
+                        first: i == 0;
+                    }
+                }
+                if root.act == 2: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: space-around;
+                    Spoken {
+                        text: "Satisfaction the item would bring. The highest rating counts.";
+                        font-size: 15px * root.zoom;
+                        horizontal-alignment: center;
+                        color: Gilt.soft;
+                    }
+                    for name[i] in Draft.want-names: RatingRow {
+                         zoom: root.zoom;
+                        label: name;
+                        value: Draft.want[i];
+                        meaning: Draft.want-texts[i][Draft.want[i]];
+                        picked(value) => {
+                            Draft.want[i] = value;
+                            Draft.changed-value();
+                        }
+                        first: i == 0;
+                    }
+                }
+                if root.act == 3: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: space-around;
+                    RatingRow {
+                         zoom: root.zoom;
+                        label: "If delayed";
+                        value: Draft.delay;
+                        meaning: Draft.delay-names[Draft.delay];
+                        picked(value) => {
+                            Draft.delay = value;
+                            Draft.changed-value();
+                        }
+                        first: true;
+                    }
+                    Choices {
+                         zoom: root.zoom;
+                        label: "Is there an adequate alternative?";
+                        options: ["No", "Yes"];
+                        value: Draft.alternative ? 1 : 0;
+                        picked(value) => {
+                            Draft.alternative = value == 1;
+                            Draft.changed-value();
+                        }
+                    }
+                    Choices {
+                         zoom: root.zoom;
+                        label: "Effect on items already owned (does not change the score)";
+                        options: Draft.impact-names;
+                        value: Draft.impact;
+                        picked(value) => { Draft.impact = value; }
+                    }
+                    RatingRow {
+                         zoom: root.zoom;
+                        label: "Price against similar items";
+                        value: Draft.price-rating;
+                        meaning: Draft.price-names[Draft.price-rating];
+                        picked(value) => { Draft.price-rating = value; }
+                    }
+                }
+
+                // Running result.
+                verdict := Rectangle {
+                    // A reason for a failed save can need two lines.
+                    height: Draft.error != "" ? 44px * root.zoom : 28px * root.zoom;
+                    vertical-stretch: 0;
+                    property <string> summary: Draft.error != ""
+                        ? Draft.error
+                        : (Draft.editing ? "Saved with " + root.saved.score + " points, now " + Draft.score + ": " : "So far " + Draft.score + " points: ")
+                            + Draft.recommendation + ", before budget";
+                    for side in 2: Rectangle {
+                        x: side == 0 ? 0px : parent.width - self.width;
+                        y: parent.height / 2;
+                        width: max(0px, (parent.width - outcome.preferred-width) / 2 - 24px);
+                        height: 1px;
+                        background: Gilt.gold;
+                    }
+                    outcome := Spoken {
+                        width: 100%;
+                        text: verdict.summary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        font-size: 16px * root.zoom;
+                        color: Draft.error != "" ? Gilt.theatre.avoid : Gilt.pale;
+                        // The same error again is announced only if the label changes, so every other one ends
+                        // in a space.
+                        accessible-label: self.text + (Draft.error != "" && Draft.failures.mod(2) == 1 ? " " : "");
+                        // Only errors, not the score at every turn of a rating.
+                        accessible-live-region: Draft.error != "" ? AccessibleLiveness.assertive : AccessibleLiveness.off;
+                    }
+                }
+            }
+        }
+        Rectangle { height: 9px * root.zoom; }
+        HorizontalLayout {
+            height: 35px * root.zoom;
+            alignment: center;
+            spacing: 10px;
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; text: "Back"; enabled: root.act > 0; clicked => { root.act -= 1; } }
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; text: "Next"; enabled: root.act < 3; clicked => { root.act += 1; } }
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; primary: true; text: Draft.editing ? "Save changes" : "Save purchase"; keys: "Ctrl+S"; clicked => { Draft.submit(); } }
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; text: "Cancel"; keys: "Esc"; clicked => { Draft.cancel(); } }
+        }
+    }
+}

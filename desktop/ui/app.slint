@@ -1,0 +1,136 @@
+// The window. It chooses a style and a page, holds the shortcuts that work everywhere, and puts
+// the shared dialogs on top.
+import { App, Ask, Category, Draft, Explain, Fact, Item, Page, Part, Prefs, Scheme, Sheet, Style, Verdict } from "register.slint";
+import { AskDialog } from "dialogs.slint";
+import { MenuSheet, SortSheet } from "menu.slint";
+import { SettingsSheet } from "settings.slint";
+import { DetailsSheet } from "details.slint";
+import { ReactorRegister } from "reactor/register.slint";
+import { ReactorAdd } from "reactor/add.slint";
+import { ReactorAbout } from "reactor/about.slint";
+import { DecoRegister } from "deco/register.slint";
+import { DecoAdd } from "deco/add.slint";
+import { DecoAbout } from "deco/about.slint";
+import { ErrorWindow } from "error.slint";
+
+export { App, Ask, Category, Draft, ErrorWindow, Explain, Fact, Item, Page, Part, Prefs, Scheme, Sheet, Style, Verdict }
+
+export component AppWindow inherits Window {
+    title: "Purchase Priority";
+    icon: @image-url("../../packaging/ppa.svg");
+    background: #0b100b;
+    preferred-width: 1060px;
+    preferred-height: 540px;
+    min-width: 1060px;
+    min-height: 540px;
+
+    property <bool> in-register: App.page == Page.register && !App.blocked;
+
+    // A question over the About screen leaves no control with the focus. The lists and forms of the
+    // styles and the other dialogs take it back themselves.
+    property <bool> asking: Ask.open;
+    changed asking => {
+        self.settle();
+        if (!self.asking && App.page == Page.about) {
+            shortcuts.focus();
+        }
+    }
+
+    property <Page> page: App.page;
+    property <Sheet> sheet: App.sheet;
+    changed page => { self.settle(); }
+    changed sheet => { self.settle(); }
+    function settle() {
+        settling.running = true;
+        // Starts over if it was running already.
+        settling.restart();
+    }
+    settling := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
+
+    // Unhandled keys bubble up to this scope from whichever control has focus.
+    shortcuts := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+
+        KeyBinding {
+            enabled: root.in-register;
+            keys: @keys(Control + N);
+            activated => { App.open-add(); }
+        }
+        KeyBinding {
+            enabled: root.in-register;
+            keys: @keys(Control + E);
+            activated => { App.edit(); }
+        }
+        KeyBinding {
+            enabled: root.in-register;
+            keys: @keys(Control + R);
+            activated => { App.reload(); }
+        }
+        KeyBinding {
+            enabled: !App.blocked && App.page != Page.about;
+            keys: @keys(Control + S);
+            activated => {
+                if (App.page == Page.add) {
+                    Draft.submit();
+                } else {
+                    App.save();
+                }
+            }
+        }
+        KeyBinding {
+            enabled: root.in-register;
+            keys: @keys(F1);
+            activated => { App.page = Page.about; }
+        }
+        KeyBinding {
+            enabled: root.in-register;
+            keys: @keys(F10);
+            activated => { App.sheet = Sheet.menu; }
+        }
+        KeyBinding {
+            enabled: !App.blocked;
+            keys: @keys(Escape);
+            activated => {
+                if (App.page == Page.add) {
+                    Draft.cancel();
+                } else if (App.page == Page.about) {
+                    App.page = Page.register;
+                } else {
+                    App.type-to-find("");
+                }
+            }
+        }
+        key-pressed(event) => {
+            if (root.in-register && !event.modifiers.control && !event.modifiers.alt
+                && !event.modifiers.meta && App.type-to-find(event.text)) {
+                return accept;
+            }
+            reject
+        }
+
+        if App.style == Style.reactor && App.page == Page.register: ReactorRegister { }
+        if App.style == Style.reactor && App.page == Page.add: ReactorAdd { }
+        if App.style == Style.reactor && App.page == Page.about: ReactorAbout { }
+        if App.style == Style.deco && App.page == Page.register: DecoRegister { }
+        if App.style == Style.deco && App.page == Page.add: DecoAdd { }
+        if App.style == Style.deco && App.page == Page.about: DecoAbout { }
+
+        if App.sheet == Sheet.menu: MenuSheet { }
+        if App.sheet == Sheet.sort: SortSheet { }
+        if App.sheet == Sheet.settings: SettingsSheet { }
+        if App.sheet == Sheet.details: DetailsSheet { }
+        if Ask.open: AskDialog { }
+
+        // The second click of a double-click belongs to what was there before, not to what has
+        // just appeared in its place. Only the mouse waits: the keyboard goes on.
+        TouchArea {
+            enabled: settling.running;
+            scroll-event => { accept }
+        }
+    }
+}

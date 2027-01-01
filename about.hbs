@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Purchase Priority: open-source notices</title>
+<style>
+body { font-family: sans-serif; max-width: 60em; margin: 2em auto; padding: 0 1em; line-height: 1.4; }
+pre { white-space: pre-wrap; background: #f4f4f4; padding: 1em; }
+li { margin: 0.2em 0; }
+</style>
+</head>
+<body>
+<h1>Open-source notices</h1>
+<p>Purchase Priority is under the MIT License, in the file <code>LICENSE</code> beside this one. It is built with the Rust standard library, the fonts and the Rust libraries listed below. Each keeps its own licence.</p>
+
+<h2>Rust standard library</h2>
+<p>Copyright the Rust Project Developers, under the MIT License or the Apache License 2.0. Both texts are below.</p>
+
+<h2>Fonts</h2>
+<p>These fonts are built into the app, under the SIL Open Font License 1.1. Each licence is in this folder.</p>
+<ul>
+<li>Barlow Condensed: <code>barlow-condensed-OFL.txt</code></li>
+<li>DSEG7: <code>dseg7-OFL.txt</code></li>
+<li>Limelight: <code>limelight-OFL.txt</code></li>
+<li>Josefin Sans: <code>josefin-sans-OFL.txt</code></li>
+</ul>
+
+<h2>System libraries</h2>
+<p>Libraries bundled from the build system keep their Debian <code>copyright</code> files in <code>usr/share/doc</code>, under the name of each package.</p>
+
+<h2>Rust libraries</h2>
+<ul>
+{{#each overview}}
+<li><a href="#{{id}}">{{name}}</a>: {{count}} libraries</li>
+{{/each}}
+</ul>
+
+{{#each licenses}}
+<h3 id="{{id}}">{{name}}</h3>
+<p>Used by:</p>
+<ul>
+{{#each used_by}}
+<li>{{crate.name}} {{crate.version}}</li>
+{{/each}}
+</ul>
+<pre>{{text}}</pre>
+{{/each}}
+</body>
+</html>

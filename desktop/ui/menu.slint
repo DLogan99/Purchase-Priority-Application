@@ -1,0 +1,114 @@
+// Two dialogs made of buttons: every action in one place, and the values to sort by.
+import { App, Page, Sheet } from "register.slint";
+import { Board, ButtonKeys, DialogButton, SectionTitle, Skin, Spoken } from "dialogs.slint";
+
+component Tiles inherits ButtonKeys {
+    in property <[{ text: string, keys: string, disabled: bool }]> tiles;
+    count: root.tiles.length;
+    columns: 3;
+    vertical-stretch: 0;
+    height: ceil(root.count / root.columns) * 42px - 8px;
+    for tile[index] in root.tiles: DialogButton {
+        property <length> pitch: (root.width + 12px) / root.columns;
+        x: index.mod(root.columns) * self.pitch;
+        y: floor(index / root.columns) * 42px;
+        width: self.pitch - 12px;
+        text: tile.text;
+        keys: tile.keys;
+        enabled: !tile.disabled;
+        focused: index == root.current;
+        clicked => { root.chosen(index); }
+    }
+}
+
+export component MenuSheet inherits Board {
+    title: "Menu";
+    board-width: 800px;
+    HorizontalLayout {
+        spacing: 12px;
+        for title in ["Purchases", "Register", "Application"]: SectionTitle {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            text: title;
+        }
+    }
+    Tiles {
+        label: "Actions";
+        // Row by row, under the three titles.
+        tiles: [
+            { text: "Add", keys: "Ctrl+N" }, { text: "Save", keys: "Ctrl+S" }, { text: "Sort" },
+            { text: "Edit", keys: "Ctrl+E" }, { text: "Export CSV" }, { text: "Settings" },
+            { text: "Remove" }, { text: "Restore CSV" }, { text: "About", keys: "F1" },
+            { text: "Score details" }, { text: "Reload", keys: "Ctrl+R" }, { text: "Close", keys: "Esc" },
+            { text: "Open link" },
+        ];
+        escaped => { App.sheet = Sheet.none; }
+        chosen(index) => {
+            App.sheet = Sheet.none;
+            if (index == 0) {
+                App.open-add();
+            } else if (index == 1) {
+                App.save();
+            } else if (index == 2) {
+                App.sheet = Sheet.sort;
+            } else if (index == 3) {
+                App.edit();
+            } else if (index == 4) {
+                App.export-csv();
+            } else if (index == 5) {
+                App.settings();
+            } else if (index == 6) {
+                App.remove();
+            } else if (index == 7) {
+                App.restore-csv();
+            } else if (index == 8) {
+                App.page = Page.about;
+            } else if (index == 9) {
+                App.score-details();
+            } else if (index == 10) {
+                App.reload();
+            } else if (index == 12) {
+                App.open-link();
+            }
+        }
+    }
+    Spoken {
+        text: App.status;
+        color: Skin.palette.muted;
+        font-size: Skin.look.font-size - 3px;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+    }
+}
+
+export component SortSheet inherits Board {
+    title: "Sort";
+    board-width: 620px;
+    Spoken {
+        text: "Choose a value to sort by it, and again to reverse the order. Earlier choices break ties. Sorting does not change the budget.";
+        color: Skin.palette.muted;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+    }
+    Tiles {
+        label: "Values to sort by";
+        // Eleven headings, then Undo and the way out.
+        tiles: [
+            { text: App.headings[0] }, { text: App.headings[1] }, { text: App.headings[2] },
+            { text: App.headings[3] }, { text: App.headings[4] }, { text: App.headings[5] },
+            { text: App.headings[6] }, { text: App.headings[7] }, { text: App.headings[8] },
+            { text: App.headings[9] }, { text: App.headings[10] },
+            { text: "Undo sort", disabled: !App.can-undo-sort }, { text: "Close", keys: "Esc" },
+        ];
+        escaped => { App.sheet = Sheet.none; }
+        chosen(index) => {
+            if (index == 11) {
+                App.undo-sort();
+            } else if (index == 12) {
+                App.sheet = Sheet.none;
+            } else {
+                App.sort-by(index);
+            }
+        }
+    }
+}

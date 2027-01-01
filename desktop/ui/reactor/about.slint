@@ -1,0 +1,56 @@
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { App, Page } from "../register.slint";
+import { Steel, Spoken, Plate, PushButton } from "parts.slint";
+
+export component ReactorAbout inherits Rectangle {
+    background: @linear-gradient(180deg, Steel.tone.room-top 0%, Steel.tone.room 60%);
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    Plate {
+        title: "ABOUT";
+        width: 560px;
+        height: 420px;
+        VerticalLayout {
+            padding: 34px;
+            padding-top: 44px;
+            spacing: 14px;
+            Spoken {
+                text: "PURCHASE PRIORITY";
+                font-size: 24px;
+                color: Steel.tone.bright;
+                horizontal-alignment: center;
+            }
+            Spoken {
+                text: "Ranks purchases by need, urgency and want. It works offline.\nFonts: Barlow Condensed, DSEG7, Limelight and Josefin Sans, under the SIL Open Font License.";
+                font-size: 16px;
+                letter-spacing: 0px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            Spoken {
+                text: "Purchase Priority is under the MIT License. The open-source notices are inside the app package.";
+                font-size: 14px;
+                letter-spacing: 0px;
+                color: Steel.tone.muted;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                background: Steel.tone.well;
+                border-radius: 4px;
+                AboutSlint { }
+            }
+            HorizontalLayout {
+                alignment: center;
+                PushButton {
+                    primary: true;
+                    height: 38px;
+                    text: "BACK TO THE REGISTER";
+                    keys: "Esc";
+                    clicked => { App.page = Page.register; }
+                    init => { self.focus(); }
+                }
+            }
+        }
+    }
+}

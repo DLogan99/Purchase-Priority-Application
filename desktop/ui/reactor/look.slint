@@ -1,0 +1,229 @@
+// The colours of Reactor, and how the shared dialogs look in it.
+import { Scheme } from "../register.slint";
+import { Look, Palette } from "../look.slint";
+
+// The materials of the console in one scheme.
+export struct Tones {
+    // The room behind the panels.
+    room-top: color,
+    room: color,
+    // Steel plates.
+    plate-top: color,
+    plate: color,
+    plate-low: color,
+    // Sunken parts, and the black gaps around controls.
+    well: color,
+    gap: color,
+    // Outlines, then unlit cells.
+    edge: color,
+    line: color,
+    off: color,
+    // Rods, and what is chosen.
+    rod: color,
+    hover: color,
+    chosen-top: color,
+    chosen: color,
+    // Unlit segments of a display.
+    ghost: color,
+    // Knobs, screws and handles.
+    metal-top: color,
+    metal-mid: color,
+    metal-low: color,
+    // Switch caps.
+    key-top: color,
+    key-mid: color,
+    key-low: color,
+    // Lettering, from unlit to engraved.
+    faint: color,
+    ink: color,
+    muted: color,
+    bright: color,
+    // What can be set, and the main switch.
+    accent: color,
+    accent-top: color,
+    accent-mid: color,
+    accent-low: color,
+    on-accent: color,
+    // The two verdicts whose usual colour is too close to that of the scheme elsewhere.
+    wait: color,
+    review: color,
+}
+
+export global ReactorLook {
+    public pure function tones(scheme: Scheme) -> Tones {
+        if scheme == Scheme.amber {
+            return {
+                room-top: #211a11,
+                room: #130f09,
+                plate-top: #3b2e1d,
+                plate: #292015,
+                plate-low: #201910,
+                well: #0e0a06,
+                gap: #0a0704,
+                edge: #60492d,
+                line: #443420,
+                off: #271b0d,
+                rod: #241a0f,
+                hover: #3a2c1c,
+                chosen-top: #5f4525,
+                chosen: #432f16,
+                ghost: #251a0c,
+                metal-top: #9d8a74,
+                metal-mid: #564531,
+                metal-low: #322618,
+                key-top: #755e43,
+                key-mid: #4b3923,
+                key-low: #372919,
+                faint: #b29a7d,
+                ink: #f3cd88,
+                muted: #d2a763,
+                bright: #ffe9c2,
+                accent: #ffb950,
+                accent-top: #ffd492,
+                accent-mid: #efab42,
+                accent-low: #b0772a,
+                on-accent: #211407,
+                wait: #ffe45c,
+                review: #83d7f5,
+            };
+        }
+        if scheme == Scheme.ice {
+            return {
+                room-top: #131c22,
+                room: #0a1014,
+                plate-top: #1f313c,
+                plate: #16222a,
+                plate-low: #121b21,
+                well: #060b0e,
+                gap: #04080a,
+                edge: #314f61,
+                line: #223845,
+                off: #0d1e28,
+                rod: #111d24,
+                hover: #1e303b,
+                chosen-top: #294b61,
+                chosen: #193343,
+                ghost: #0d1d27,
+                metal-top: #7b92a0,
+                metal-mid: #344a58,
+                metal-low: #1a2933,
+                key-top: #476577,
+                key-mid: #263e4c,
+                key-low: #1b2d38,
+                faint: #86a3b5,
+                ink: #b7eaff,
+                muted: #8cb8cc,
+                bright: #e4f7ff,
+                accent: #a6e7ff,
+                accent-top: #d3f4ff,
+                accent-mid: #83d7f5,
+                accent-low: #4a97b5,
+                on-accent: #10212b,
+                wait: #f3c875,
+                review: #c9a4ff,
+            };
+        }
+        return {
+            room-top: #141c14,
+            room: #0b100b,
+            plate-top: #223122,
+            plate: #182218,
+            plate-low: #131b13,
+            well: #070b07,
+            gap: #050805,
+            edge: #3c4f36,
+            line: #2a3826,
+            off: #18220f,
+            rod: #141d13,
+            hover: #223021,
+            chosen-top: #3a4d30,
+            chosen: #26351f,
+            ghost: #16200f,
+            metal-top: #7d8f72,
+            metal-mid: #3a4b34,
+            metal-low: #1f2b1b,
+            key-top: #50634a,
+            key-mid: #2f3e2a,
+            key-low: #212d1e,
+            faint: #8aa27c,
+            ink: #c5edac,
+            muted: #a9cd91,
+            bright: #e6ffd2,
+            accent: #f3c875,
+            accent-top: #ffe0a3,
+            accent-mid: #e7b65f,
+            accent-low: #a8792c,
+            on-accent: #17170d,
+            wait: #f3c875,
+            review: #83d7f5,
+        };
+    }
+    pure function palette(scheme: Scheme) -> Palette {
+        if scheme == Scheme.amber {
+            return {
+                bg: #1b140c,
+                panel: #271c10,
+                section: #302314,
+                input: #1e160d,
+                control: #2d2012,
+                hover: #402c16,
+                border: #957143,
+                text: #f3cd88,
+                muted: #d2a763,
+                heading: #ffe1a8,
+                header: #382815,
+                accent: #efab42,
+                on-accent: #211407,
+                focus: #ffd078,
+                danger: #ff8a66,
+            };
+        }
+        if scheme == Scheme.ice {
+            return {
+                bg: #0d1720,
+                panel: #14232d,
+                section: #182d39,
+                input: #101d26,
+                control: #192c38,
+                hover: #243e50,
+                border: #4e778b,
+                text: #b7eaff,
+                muted: #8cb8cc,
+                heading: #d7f3ff,
+                header: #203848,
+                accent: #83d7f5,
+                on-accent: #10212b,
+                focus: #a6e7ff,
+                danger: #ff9a8a,
+            };
+        }
+        return {
+            bg: #101710,
+            panel: #182218,
+            section: #1a2819,
+            input: #111b11,
+            control: #1c2a1b,
+            hover: #293d25,
+            border: #688257,
+            text: #c5edac,
+            muted: #a9cd91,
+            heading: #d5f4b8,
+            header: #263721,
+            accent: #e7b65f,
+            on-accent: #17170d,
+            focus: #f3c875,
+            danger: #ff7a5c,
+        };
+    }
+    public pure function look(scheme: Scheme) -> Look {
+        {
+            palette: root.palette(scheme),
+            title-font: "Barlow Condensed",
+            title-size: 22px,
+            font: "Barlow Condensed",
+            font-size: 17px,
+            capitals: true,
+            stepped: false,
+        }
+    }
+}

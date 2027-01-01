@@ -1,0 +1,32 @@
+// What a style gives to the shared dialogs: its colours, fonts and shapes.
+
+// The colour roles of one scheme.
+export struct Palette {
+    bg: color,
+    panel: color,
+    section: color,
+    input: color,
+    control: color,
+    hover: color,
+    border: color,
+    text: color,
+    muted: color,
+    heading: color,
+    header: color,
+    accent: color,
+    on-accent: color,
+    focus: color,
+    danger: color,
+}
+
+export struct Look {
+    palette: Palette,
+    title-font: string,
+    title-size: length,
+    font: string,
+    font-size: length,
+    // Titles and labels in capitals.
+    capitals: bool,
+    // Stepped corners and pointed buttons, instead of bolted plates and push buttons.
+    stepped: bool,
+}

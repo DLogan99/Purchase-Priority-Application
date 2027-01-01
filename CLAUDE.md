@@ -12,9 +12,9 @@ Read `AGENTS.md` before doing any PPA work. Then read the matching role file und
 
 ## Project context
 
-PPA is an offline Rust desktop purchase-priority application. The calculation, ranking, budget, persistence, and GTK desktop UI are separated into modules. The UI includes Reactor, Modern, and Minimal layouts with shared behavior and color schemes. Preserve offline operation and stored-data compatibility unless the assigned task explicitly changes them.
+PPA is an offline Rust desktop purchase-priority application. The library in `src/` holds the calculation, ranking, budget, persistence, and session, and has no dependencies. The desktop app in `desktop/` is built with Slint and has two styles, Reactor and Art Deco, with shared dialogs and behavior. Preserve offline operation and stored-data compatibility unless the assigned task explicitly changes them.
 
-Read the current README and relevant files before relying on this summary. For UI work, inspect `src/desktop/`; for domain, ranking, budget, or persistence work, inspect the matching module and existing callers.
+Read the current README and relevant files before relying on this summary. For UI work, inspect `desktop/src/` and `desktop/ui/`; for domain, ranking, budget, or persistence work, inspect the matching module and existing callers.
 
 ## Testing and human review
 
