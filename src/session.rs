@@ -485,13 +485,19 @@ impl Session {
     /// What to do after a failed save if another program changed, damaged or deleted the file,
     /// because then saving again cannot work.
     pub fn save_advice(&self) -> Option<&'static str> {
-        let missing =
-            fs::symlink_metadata(&self.path).is_err_and(|e| e.kind() == ErrorKind::NotFound);
+        const UNREADABLE: &str =
+            "The register can no longer be read: use Export CSV to keep your items.";
+        match fs::symlink_metadata(&self.path) {
+            // Opening a pipe would wait forever, and saving never follows a link.
+            Ok(file) if !file.is_file() => return Some(UNREADABLE),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                // At revision 0 it was never saved.
+                return (self.state.revision != 0).then_some("The register was deleted: use Export CSV, then reopen the app and use Restore CSV.");
+            }
+            _ => {}
+        }
         match storage::load(&self.path) {
-            // It was never saved.
-            _ if missing && self.state.revision == 0 => None,
-            _ if missing => Some("The register was deleted: use Export CSV, then reopen the app and use Restore CSV."),
-            Err(_) => Some("The register can no longer be read: use Export CSV to keep your items."),
+            Err(_) => Some(UNREADABLE),
             Ok(saved) if saved.revision != self.state.revision => Some("Another program changed the register: use Reload, or Export CSV first to keep your changes."),
             Ok(_) => None,
         }

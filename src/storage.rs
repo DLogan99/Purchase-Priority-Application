@@ -565,12 +565,16 @@ const LOCK_MARKER: &str = "system-lock";
 /// Dropping this removes the file, and only then releases the system lock.
 struct SnapshotLock {
     path: PathBuf,
-    _system: Option<File>,
+    system: Option<File>,
 }
 
 impl Drop for SnapshotLock {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
+        // Closing the folder is not enough while a program that is just starting shares it.
+        if let Some(system) = &self.system {
+            let _ = system.unlock();
+        }
     }
 }
 
@@ -655,7 +659,7 @@ fn lock_snapshot(path: &Path) -> Result<SnapshotLock, String> {
     })?;
     let guard = SnapshotLock {
         path: lock_path,
-        _system: system,
+        system,
     };
     // Synced, because a power failure could otherwise leave an empty file, which blocks saving.
     file.write_all(format!("{text}\n").as_bytes())
