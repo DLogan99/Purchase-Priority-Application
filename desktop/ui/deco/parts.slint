@@ -1,22 +1,43 @@
 // Ornament and controls that exist only in the Art Deco style.
-import { Verdict } from "../register.slint";
+import { App, Scheme, Verdict } from "../register.slint";
+import { Palette } from "../look.slint";
+import { DecoLook, Theatre } from "look.slint";
 import "../../fonts/limelight/Limelight-Regular.ttf";
 import "../../fonts/josefin-sans/JosefinSans-Variable.ttf";
 
+// The colours of the chosen scheme, by what they are used for.
 export global Gilt {
-    out property <color> night: #12100d;
-    out property <color> onyx: #1b1813;
-    out property <color> emerald: #0c1f19;
-    out property <color> emerald-light: #1a3b30;
-    out property <color> gold: #c9a24e;
-    out property <color> pale: #e4c677;
-    out property <color> bronze: #6e6045;
-    out property <color> cream: #f7eed6;
-    out property <color> text: #efe6cf;
-    out property <color> soft: #bfb193;
-    out property <color> rose: #efa08a;
+    property <Palette> palette: DecoLook.palette(App.scheme);
+    out property <Theatre> theatre: DecoLook.theatre(App.scheme);
+    out property <bool> light: App.scheme == Scheme.deco-ivory;
+    out property <color> night: root.palette.bg;
+    out property <color> plaque: root.palette.panel;
+    out property <color> button: root.palette.control;
+    out property <color> hover: root.palette.hover;
+    out property <color> bronze: root.palette.border;
+    out property <color> gold: root.palette.accent;
+    out property <color> on-gold: root.palette.on-accent;
+    out property <color> pale: root.palette.focus;
+    out property <color> cream: root.palette.heading;
+    out property <color> text: root.palette.text;
+    out property <color> soft: root.palette.muted;
+    out property <brush> metal: @linear-gradient(180deg, root.theatre.metal-light 0%, root.gold 60%, root.theatre.metal-dark 100%);
+    out property <brush> stage: @linear-gradient(180deg, root.theatre.stage-top 0%, root.theatre.stage-middle 58%, root.theatre.stage-bottom 100%);
+    out property <brush> chosen: @linear-gradient(180deg, root.theatre.chosen-top 0%, root.theatre.chosen-bottom 100%);
+    out property <brush> velvet: @linear-gradient(180deg, root.theatre.velvet-top 0%, root.theatre.velvet-bottom 100%);
     out property <string> display: "Limelight";
     out property <string> body: "Josefin Sans";
+
+    public pure function gem(verdict: Verdict) -> color {
+        verdict == Verdict.buy ? root.theatre.buy
+            : verdict == Verdict.wait ? root.theatre.wait
+            : verdict == Verdict.review ? root.theatre.review : root.theatre.avoid
+    }
+    // How much larger than at the smallest window everything is drawn. One scale for everything
+    // means that what fits in the smallest window fits in all of them.
+    public pure function zoom(width: length, height: length) -> float {
+        clamp(min(width / 1060px, height / 540px), 1, 1.4)
+    }
 }
 
 // Lettering that screen readers skip, because the control around it carries the label.
@@ -84,7 +105,7 @@ export component Lozenges inherits Rectangle {
         viewbox-width: 20;
         viewbox-height: 20;
         commands: "M 10 1 L 19 10 L 10 19 L 1 10 Z";
-        fill: gem < root.value ? root.tint : #00000050;
+        fill: gem < root.value ? root.tint : Gilt.theatre.well;
         stroke: gem < root.value ? root.tint : Gilt.bronze;
         stroke-width: 1px;
     }
@@ -92,7 +113,7 @@ export component Lozenges inherits Rectangle {
 
 // Rays rising from the bottom edge, drawn faintly behind the hall.
 export component Sunburst inherits Rectangle {
-    background: @radial-gradient(circle, #2a2115 0%, Gilt.night 75%);
+    background: @radial-gradient(circle, Gilt.theatre.glow 0%, Gilt.night 75%);
     clip: true;
     Path {
         // The rays start at the origin, placed at the middle of the bottom edge.
@@ -100,8 +121,8 @@ export component Sunburst inherits Rectangle {
         viewbox-y: -0.76 * root.height / 1px;
         viewbox-width: 0.76 * root.width / 1px;
         viewbox-height: 0.76 * root.height / 1px;
-        fill: #c9a24e12;
-        stroke: #c9a24e18;
+        fill: Gilt.theatre.ray;
+        stroke: Gilt.theatre.ray;
         stroke-width: 1px;
         commands: "M 0 0 L -1000 -0 L -997 -77 Z M 0 0 L -988 -153 L -974 -228 Z M 0 0 L -953 -302 L -928 -374 Z M 0 0 L -896 -444 L -860 -511 Z M 0 0 L -818 -575 L -771 -636 Z M 0 0 L -721 -693 L -665 -747 Z M 0 0 L -606 -795 L -544 -839 Z M 0 0 L -478 -879 L -409 -913 Z M 0 0 L -338 -941 L -265 -964 Z M 0 0 L -190 -982 L -115 -993 Z M 0 0 L -38 -999 L 38 -999 Z M 0 0 L 115 -993 L 190 -982 Z M 0 0 L 265 -964 L 338 -941 Z M 0 0 L 409 -913 L 478 -879 Z M 0 0 L 544 -839 L 606 -795 Z M 0 0 L 665 -747 L 721 -693 Z M 0 0 L 771 -636 L 818 -575 Z M 0 0 L 860 -511 L 896 -444 Z M 0 0 L 928 -374 L 953 -302 Z M 0 0 L 974 -228 L 988 -153 Z M 0 0 L 997 -77 L 1000 -0 Z";
     }
@@ -118,7 +139,7 @@ export component Crown inherits Rectangle {
         height: 106 * root.unit;
         viewbox-width: 200;
         viewbox-height: 106;
-        fill: @linear-gradient(180deg, Gilt.cream 0%, Gilt.gold 55%, #7a5c22 100%);
+        fill: @linear-gradient(180deg, Gilt.theatre.metal-tip 0%, Gilt.gold 55%, Gilt.theatre.metal-dark 100%);
         commands: "M 50.0 99.1 L 20.0 98.6 L 16.2 93.7 L 20.7 89.5 L 50.4 93.4 Z M 52.5 84.4 L 8.8 70.1 L 6.9 63.5 L 12.8 59.9 L 54.6 79.1 Z M 59.2 71.1 L 34.7 53.8 L 34.3 47.6 L 40.4 46.6 L 62.8 66.6 Z M 69.5 60.4 L 41.5 23.9 L 43.7 17.4 L 50.6 17.7 L 74.2 57.1 Z M 82.5 53.1 L 72.1 25.0 L 75.2 19.7 L 80.8 22.3 L 88.0 51.5 Z M 97.1 50.1 L 94.5 4.2 L 100.0 0.0 L 105.5 4.2 L 102.9 50.1 Z M 112.0 51.5 L 119.2 22.3 L 124.8 19.7 L 127.9 25.0 L 117.5 53.1 Z M 125.8 57.1 L 149.4 17.7 L 156.3 17.4 L 158.5 23.9 L 130.5 60.4 Z M 137.2 66.6 L 159.6 46.6 L 165.7 47.6 L 165.3 53.8 L 140.8 71.1 Z M 145.4 79.1 L 187.2 59.9 L 193.1 63.5 L 191.2 70.1 L 147.5 84.4 Z M 149.6 93.4 L 179.3 89.5 L 183.8 93.7 L 180.0 98.6 L 150.0 99.1 Z";
     }
     Path {
@@ -126,7 +147,7 @@ export component Crown inherits Rectangle {
         height: 106 * root.unit;
         viewbox-width: 200;
         viewbox-height: 106;
-        fill: @linear-gradient(180deg, #245443 0%, Gilt.emerald 100%);
+        fill: Gilt.velvet;
         stroke: Gilt.pale;
         stroke-width: 2px;
         commands: "M 54 104 A 46 46 0 0 1 146 104 Z";
@@ -138,40 +159,95 @@ export component Crown inherits Rectangle {
         text: root.score;
         font-family: Gilt.display;
         font-size: 31 * root.unit;
-        color: Gilt.cream;
+        color: Gilt.theatre.velvet-ink;
         horizontal-alignment: center;
         accessible-role: AccessibleRole.none;
     }
 }
 
-// Chevron-ended button, like a theatre arrow sign.
-export component ArrowButton inherits Rectangle {
+// What every button does, whatever it looks like. A click leaves the keyboard where it is, so that
+// typing a name to find it never presses a button.
+component Press inherits Rectangle {
     in property <string> text;
     in property <string> keys;
-    in property <bool> primary;
+    // What screen readers say, if the lettering is too short for them.
+    in property <string> label: root.text;
     in property <bool> enabled: true;
-    in property <length> text-size: 16px;
+    out property <bool> focused: scope.has-focus;
+    out property <bool> hovered: touch.has-hover;
     callback clicked();
     accessible-role: AccessibleRole.button;
-    accessible-label: root.text;
+    accessible-label: root.label;
     accessible-description: root.keys;
     accessible-enabled: root.enabled;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
     forward-focus: scope;
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                if (!event.repeat) {
+                    root.clicked();
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// A caption with its keys after it.
+component Caption inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> keys;
+    in property <length> size;
+    in property <color> ink;
+    in property <color> keys-ink;
+    alignment: center;
+    spacing: root.size * 0.45;
+    Words {
+        text: root.text;
+        font-size: root.size;
+        overflow: clip;
+        vertical-alignment: center;
+        color: root.ink;
+    }
+    if root.keys != "": Words {
+        text: root.keys;
+        font-size: root.size * 0.82;
+        overflow: clip;
+        vertical-alignment: center;
+        color: root.keys-ink;
+    }
+}
+
+// Chevron-ended button, like a theatre arrow sign.
+export component ArrowButton inherits Press {
+    in property <bool> primary;
+    in property <length> text-size: 16px;
     height: 34px;
-    min-width: caption.preferred-width + (root.keys == "" ? 0px : 60px) + 44px;
+    min-width: caption.preferred-width + 44px;
 
     shape := Path {
+        width: 100%;
+        height: 100%;
         fit: ImageFit.fill;
         property <float> w: self.width / 1px;
         property <float> h: self.height / 1px;
         viewbox-width: self.w;
         viewbox-height: self.h;
-        fill: !root.enabled ? #1b1813
-            : root.primary ? @linear-gradient(180deg, #efd48d 0%, Gilt.gold 60%, #a07c33 100%)
-            : touch.has-hover ? #3a3222 : #201c15;
-        stroke: scope.has-focus ? Gilt.cream : root.enabled ? Gilt.gold : Gilt.bronze;
-        stroke-width: scope.has-focus ? 3px : 1px;
+        fill: !root.enabled ? Gilt.plaque : root.primary ? Gilt.metal : root.hovered ? Gilt.hover : Gilt.button;
+        stroke: root.focused ? Gilt.cream : root.enabled ? Gilt.gold : Gilt.bronze;
+        stroke-width: root.focused ? 3px : 1px;
         MoveTo { x: 14; y: 1.5; }
         LineTo { x: shape.w - 14; y: 1.5; }
         LineTo { x: shape.w - 2; y: shape.h / 2; }
@@ -180,41 +256,100 @@ export component ArrowButton inherits Rectangle {
         LineTo { x: 2; y: shape.h / 2; }
         Close { }
     }
-    HorizontalLayout {
-        alignment: center;
-        spacing: 8px;
-        caption := Words {
-            text: root.text;
-            font-size: root.text-size;
-            overflow: clip;
-            vertical-alignment: center;
-            color: !root.enabled ? #8d8166 : root.primary ? #15120b : Gilt.cream;
-        }
-        if root.keys != "": Words {
-            text: root.keys;
-            font-size: 13px;
-            overflow: clip;
-            vertical-alignment: center;
-            color: root.primary ? #3a2d10 : Gilt.soft;
-        }
+    caption := Caption {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        keys: root.keys;
+        size: root.text-size;
+        ink: !root.enabled ? Gilt.soft.with-alpha(65%) : root.primary ? Gilt.on-gold : Gilt.cream;
+        keys-ink: root.primary ? Gilt.on-gold : Gilt.soft;
     }
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => {
-            scope.focus();
-            root.clicked();
-        }
+}
+
+// An engraved brass plate, held by a screw at each side.
+export component Plate inherits Press {
+    in property <length> text-size: 14px;
+    // Polished, because it is the thing to do now.
+    in property <bool> polished;
+    min-width: caption.preferred-width + root.text-size * 1.3;
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: root.polished ? Gilt.metal : root.hovered ? Gilt.hover : Gilt.button;
+        border-width: root.focused ? 3px : 1px;
+        border-color: root.focused ? Gilt.cream : Gilt.gold;
     }
-    scope := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if (event.text == Key.Return || event.text == Key.Space) {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
+    for side in 2: Rectangle {
+        x: side == 0 ? 4px : parent.width - self.width - 4px;
+        width: 3px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: root.polished ? Gilt.on-gold : Gilt.gold;
+    }
+    caption := Caption {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        keys: root.keys;
+        size: root.text-size;
+        ink: root.polished ? Gilt.on-gold : Gilt.cream;
+        keys-ink: root.polished ? Gilt.on-gold : Gilt.soft;
+    }
+}
+
+// The outline of a ticket, with a bite out of each end.
+export component TicketShape inherits Path {
+    property <float> w: self.width / 1px;
+    property <float> h: self.height / 1px;
+    property <float> bite: root.h * 0.17;
+    viewbox-width: root.w;
+    viewbox-height: root.h;
+    fit: ImageFit.fill;
+    MoveTo { x: 1.5; y: 1.5; }
+    LineTo { x: root.w - 1.5; y: 1.5; }
+    LineTo { x: root.w - 1.5; y: root.h / 2 - root.bite; }
+    ArcTo { x: root.w - 1.5; y: root.h / 2 + root.bite; radius-x: root.bite; radius-y: root.bite; sweep: false; }
+    LineTo { x: root.w - 1.5; y: root.h - 1.5; }
+    LineTo { x: 1.5; y: root.h - 1.5; }
+    LineTo { x: 1.5; y: root.h / 2 + root.bite; }
+    ArcTo { x: 1.5; y: root.h / 2 - root.bite; radius-x: root.bite; radius-y: root.bite; sweep: false; }
+    Close { }
+}
+
+// The ticket for a new purchase, with its keys on the stub behind the perforation.
+export component Ticket inherits Press {
+    in property <length> text-size: 16px;
+    property <length> stub: keys-text.preferred-width + root.text-size * 1.8;
+    width: caption.preferred-width + root.text-size * 2.2 + root.stub;
+    TicketShape {
+        width: 100%;
+        height: 100%;
+        fill: Gilt.metal;
+        stroke: root.focused ? Gilt.cream : root.hovered ? Gilt.theatre.metal-tip : Gilt.gold;
+        stroke-width: root.focused ? 3px : root.hovered ? 2px : 1px;
+    }
+    caption := Words {
+        x: root.text-size * 1.3;
+        text: root.text;
+        font-size: root.text-size;
+        font-weight: 700;
+        overflow: clip;
+        color: Gilt.on-gold;
+    }
+    for hole in 5: Rectangle {
+        x: root.width - root.stub;
+        y: (hole + 0.5) * parent.height / 5 - self.height / 2;
+        width: 2px;
+        height: parent.height / 10;
+        background: Gilt.on-gold.with-alpha(70%);
+    }
+    keys-text := Words {
+        x: root.width - root.stub + root.text-size * 0.5;
+        text: root.keys;
+        font-size: root.text-size * 0.8;
+        overflow: clip;
+        color: Gilt.on-gold;
     }
 }
 
@@ -227,7 +362,7 @@ export component Pilaster inherits Rectangle {
         y: 13px;
         width: 12px;
         height: parent.height - 26px;
-        background: @linear-gradient(90deg, #4d3c18 0%, #8a6c31 30%, #3a2d13 45%, #8a6c31 60%, #4d3c18 100%);
+        background: @linear-gradient(90deg, Gilt.theatre.column-dark 0%, Gilt.theatre.column-light 30%, Gilt.theatre.column-dark 45%, Gilt.theatre.column-light 60%, Gilt.theatre.column-dark 100%);
     }
     Rectangle { y: parent.height - 11px; width: 16px; height: 4px; background: Gilt.gold; }
     Rectangle { y: parent.height - 5px; width: 22px; height: 5px; background: Gilt.gold; }

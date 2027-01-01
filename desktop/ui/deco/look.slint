@@ -2,8 +2,44 @@
 import { Scheme } from "../register.slint";
 import { Look, Palette } from "../look.slint";
 
+// What the theatre itself adds to the palette. Ink on the walls, the plaques and the stage is the
+// heading, text and muted colour of the palette.
+export struct Theatre {
+    // The wall behind the rays, and the rays.
+    glow: color,
+    ray: color,
+    sign-top: color,
+    sign-bottom: color,
+    stage-top: color,
+    stage-middle: color,
+    stage-bottom: color,
+    // The plaque of the featured item.
+    chosen-top: color,
+    chosen-bottom: color,
+    // The curtain, and the dome of the crown.
+    velvet-top: color,
+    velvet-bottom: color,
+    velvet-ink: color,
+    // Entries and empty lozenges.
+    well: color,
+    well-focus: color,
+    // Metal from its lit edge to its shaded one. The middle is the accent of the palette.
+    metal-tip: color,
+    metal-light: color,
+    metal-dark: color,
+    column-light: color,
+    column-dark: color,
+    // The strip that holds the bulbs, which only a light sign needs.
+    bulb-rail: color,
+    bulb-off: color,
+    buy: color,
+    wait: color,
+    review: color,
+    avoid: color,
+}
+
 export global DecoLook {
-    pure function palette(scheme: Scheme) -> Palette {
+    public pure function palette(scheme: Scheme) -> Palette {
         if scheme == Scheme.deco-emerald {
             return {
                 bg: #0c1f19,
@@ -96,6 +132,151 @@ export global DecoLook {
             on-accent: #15120b,
             focus: #e4c677,
             danger: #efa08a,
+        };
+    }
+    public pure function theatre(scheme: Scheme) -> Theatre {
+        if scheme == Scheme.deco-emerald {
+            return {
+                glow: #1b4436,
+                ray: #d8bd7414,
+                sign-top: #1f4539,
+                sign-bottom: #0f261e,
+                stage-top: #22503f,
+                stage-middle: #163c30,
+                stage-bottom: #0d261e,
+                chosen-top: #245849,
+                chosen-bottom: #123527,
+                velvet-top: #245849,
+                velvet-bottom: #14382b,
+                velvet-ink: #f2f4e2,
+                well: #00000042,
+                well-focus: #071a13,
+                metal-tip: #f6efcf,
+                metal-light: #ecd394,
+                metal-dark: #84692f,
+                column-light: #8f7438,
+                column-dark: #41371a,
+                bulb-rail: #00000000,
+                bulb-off: #34483a,
+                buy: #f0d58a,
+                wait: #adc2ac,
+                review: #8fd3e6,
+                avoid: #f7a08a,
+            };
+        }
+        if scheme == Scheme.deco-sapphire {
+            return {
+                glow: #243463,
+                ray: #d8c08c13,
+                sign-top: #24315a,
+                sign-bottom: #10182f,
+                stage-top: #263a74,
+                stage-middle: #18254e,
+                stage-bottom: #0d1533,
+                chosen-top: #2c4277,
+                chosen-bottom: #1a2856,
+                velvet-top: #2c4277,
+                velvet-bottom: #17234c,
+                velvet-ink: #f8f2e2,
+                well: #00000042,
+                well-focus: #070c1c,
+                metal-tip: #fbf3dc,
+                metal-light: #f0dfb4,
+                metal-dark: #937c4c,
+                column-light: #9c8757,
+                column-dark: #453d2b,
+                bulb-rail: #00000000,
+                bulb-off: #3a415c,
+                buy: #f2dc9c,
+                wait: #b4b4bd,
+                review: #74d3c6,
+                avoid: #ff9f8f,
+            };
+        }
+        if scheme == Scheme.deco-burgundy {
+            return {
+                glow: #54202f,
+                ray: #e8b39a14,
+                sign-top: #4a1f2d,
+                sign-bottom: #250e15,
+                stage-top: #661c2f,
+                stage-middle: #4b1423,
+                stage-bottom: #260a12,
+                chosen-top: #6b1d32,
+                chosen-bottom: #3d0f1b,
+                velvet-top: #6b1d32,
+                velvet-bottom: #43101d,
+                velvet-ink: #fbeae0,
+                well: #00000042,
+                well-focus: #160509,
+                metal-tip: #ffeadb,
+                metal-light: #f0c4ae,
+                metal-dark: #91604f,
+                column-light: #9a6a58,
+                column-dark: #47261f,
+                bulb-rail: #00000000,
+                bulb-off: #55303a,
+                buy: #f4d794,
+                wait: #cdb3b0,
+                review: #8fd2cf,
+                avoid: #ff8d78,
+            };
+        }
+        if scheme == Scheme.deco-ivory {
+            return {
+                glow: #fffaf0,
+                ray: #b08a3626,
+                sign-top: #f6eedb,
+                sign-bottom: #dccba2,
+                stage-top: #fffdf6,
+                stage-middle: #f8f0dd,
+                stage-bottom: #eadfc4,
+                chosen-top: #ffffff,
+                chosen-bottom: #f3e5bf,
+                velvet-top: #7c2539,
+                velvet-bottom: #4f101d,
+                velvet-ink: #fff3dc,
+                well: #ffffffa0,
+                well-focus: #ffffff,
+                metal-tip: #b98f2f,
+                metal-light: #8f6b1a,
+                metal-dark: #56400c,
+                column-light: #fffaf0,
+                column-dark: #c3b184,
+                bulb-rail: #2e2410,
+                bulb-off: #75612f,
+                buy: #1d5a3a,
+                wait: #5f543d,
+                review: #1b4f78,
+                avoid: #9a2d14,
+            };
+        }
+        return {
+            glow: #2a2115,
+            ray: #c9a24e15,
+            sign-top: #2a251b,
+            sign-bottom: #15120e,
+            stage-top: #1a3b30,
+            stage-middle: #0c1f19,
+            stage-bottom: #081611,
+            chosen-top: #1f4b3c,
+            chosen-bottom: #0c1f19,
+            velvet-top: #245443,
+            velvet-bottom: #0c1f19,
+            velvet-ink: #f7eed6,
+            well: #0000003d,
+            well-focus: #07130f,
+            metal-tip: #f7eed6,
+            metal-light: #efd48d,
+            metal-dark: #8a692a,
+            column-light: #8a6c31,
+            column-dark: #42330f,
+            bulb-rail: #00000000,
+            bulb-off: #4a3d22,
+            buy: #e4c677,
+            wait: #bfb193,
+            review: #8fc7bf,
+            avoid: #efa08a,
         };
     }
     public pure function look(scheme: Scheme) -> Look {
