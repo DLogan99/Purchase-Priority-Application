@@ -124,7 +124,7 @@ fn editing_keeps_deadline_added_date_and_older_evidence() {
 fn sorting_never_changes_budget_allocation() {
     let folder = Folder::new("sort");
     let path = folder.0.join("register.ppa");
-    // Spending in any other order than the ranking would select different items.
+    // Spending in any other order than the ranking would change the result.
     write_register(
         &path,
         Some(10_000),

@@ -67,7 +67,7 @@ fn full_register() -> SavedState {
         weights: [10, 0, 90],
         budget_cents: Some(65_432),
         as_of: "2026-06-01".into(),
-        follow_today: false,
+        follow_today: true,
         appearance: Appearance {
             style: UiStyle::Minimal,
             scheme: ColorScheme::Ice,
@@ -90,6 +90,8 @@ fn csv_backup_restores_exactly_and_never_damages_the_register() {
     let other = SavedState {
         weights: [50, 30, 20],
         budget_cents: None,
+        as_of: "2025-01-01".into(),
+        follow_today: false,
         appearance: Appearance::default(),
         purchases: vec![],
         ..original.clone()
@@ -119,5 +121,11 @@ fn csv_backup_restores_exactly_and_never_damages_the_register() {
 
     // Not even when the user has agreed to replace the chosen file.
     assert!(files::export_csv(&original, &register, &register, true).is_err());
+    assert_eq!(fs::read(&register).unwrap(), saved);
+
+    // The same file, reached through a linked folder.
+    let linked = folder.0.join("linked");
+    std::os::unix::fs::symlink(&folder.0, &linked).unwrap();
+    assert!(files::export_csv(&original, &linked.join("register.ppa"), &register, true).is_err());
     assert_eq!(fs::read(&register).unwrap(), saved);
 }
