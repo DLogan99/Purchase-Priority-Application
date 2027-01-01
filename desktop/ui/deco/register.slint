@@ -14,7 +14,9 @@ component Plaque inherits Rectangle {
     in property <float> zoom: 1;
     callback picked();
     property <length> medal: 46px * root.zoom;
-    property <length> tail: 48px * root.zoom;
+    // A score of any length is shown in full, in more room and smaller letters.
+    property <int> digits: max(3, "\{root.item.score}".character-count);
+    property <length> tail: root.zoom * (30px + 6px * root.digits);
     property <length> middle: root.width - root.medal - root.tail - 34px;
     property <color> gem: Gilt.gem(root.item.verdict);
     property <string> line: root.item.recommendation + "  ·  " + root.item.price;
@@ -57,7 +59,7 @@ component Plaque inherits Rectangle {
         width: root.tail;
         text: root.item.score;
         font-family: Gilt.display;
-        font-size: 23px * root.zoom;
+        font-size: root.tail / root.digits * 1.44;
         color: root.gem;
         horizontal-alignment: center;
         accessible-role: AccessibleRole.none;
@@ -494,7 +496,13 @@ export component DecoRegister inherits Rectangle {
                     }
                     // A reload can leave fewer items than were scrolled past.
                     property <int> count: root.count;
-                    changed count => { self.reveal(); }
+                    changed count => {
+                        self.reveal();
+                        // The plates on the stage are gone, and one of them may have had the keyboard.
+                        if (self.count == 0) {
+                            self.take-keyboard();
+                        }
+                    }
                     changed shown => { self.reveal(); }
                     changed chosen => { self.reveal(); }
                     property <bool> blocked: App.blocked;
@@ -607,9 +615,13 @@ export component DecoRegister inherits Rectangle {
                 // Centre stage.
                 stage := Rectangle {
                     property <bool> grand: root.current.price.character-count > 11;
-                    property <bool> long: root.current.name.character-count > 40;
+                    // The name needs more than two lines in display letters.
+                    property <bool> long: trial.preferred-height > 48px * root.zoom;
+                    // The hall has the keyboard, but no plaque in view can show it.
+                    property <bool> marked: hall.has-focus && (root.count == 0
+                        || App.selected < App.first || App.selected >= App.first + hall.shown);
                     // What is left for the fan, and the space between everything below it.
-                    property <length> fixed: root.zoom * (267px + (self.grand ? 20px : 0px) + (self.long ? 14px : 0px));
+                    property <length> fixed: root.zoom * (273px + (self.grand ? 20px : 0px) + (self.long ? 8px : 0px));
                     property <length> spare: max(0px, self.height - self.fixed - 74px * root.zoom);
                     property <length> gap: min(34px * root.zoom, 5px * root.zoom + self.spare * 0.06);
                     width: root.stage;
@@ -619,13 +631,23 @@ export component DecoRegister inherits Rectangle {
                         height: 100%;
                         step: 8px * root.zoom;
                         fill: Gilt.stage;
-                        stroke-width: 2px;
+                        stroke: stage.marked ? Gilt.cream : Gilt.gold;
+                        stroke-width: stage.marked ? 3px : 2px;
                     }
                     Stepped {
                         width: parent.width - 12px;
                         height: parent.height - 12px;
                         step: 8px * root.zoom;
                         stroke: Gilt.gold.with-alpha(44%);
+                    }
+                    trial := Text {
+                        visible: false;
+                        width: parent.width - 40px * root.zoom;
+                        text: root.current.name;
+                        font-family: Gilt.display;
+                        font-size: 19px * root.zoom;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.none;
                     }
                     if root.count > 0: Corner {
                         x: 15px * root.zoom;
@@ -660,7 +682,7 @@ export component DecoRegister inherits Rectangle {
                         }
                         Text {
                             text: root.current.name;
-                            height: root.zoom * (stage.long ? 56px : 42px);
+                            height: root.zoom * (stage.long ? 56px : 48px);
                             // A long name is easier to read, and fits, in plain letters.
                             font-family: stage.long ? Gilt.body : Gilt.display;
                             font-weight: stage.long ? 700 : 400;

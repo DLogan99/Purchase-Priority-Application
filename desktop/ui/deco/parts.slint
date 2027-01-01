@@ -158,7 +158,8 @@ export component Crown inherits Rectangle {
         y: 104 * root.unit - self.height + 1px;
         text: root.score;
         font-family: Gilt.display;
-        font-size: 31 * root.unit;
+        // A long score gets smaller letters, to stay inside the dome.
+        font-size: root.unit * min(31, 112 / max(1, self.text.character-count));
         color: Gilt.theatre.velvet-ink;
         horizontal-alignment: center;
         accessible-role: AccessibleRole.none;

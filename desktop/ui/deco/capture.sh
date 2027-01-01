@@ -44,7 +44,17 @@ own_screens() {
     keys Escape F1
     shoot "own-$scheme-about"
     keys Escape
+    # A long score, and a featured name of two lines.
+    change_register "/^appearance/ { \$3 = \"$scheme\" } /^weights/ { \$2 = 5000; \$3 = 3000; \$4 = 2000 } { print }"
+    keys Home Down Down Down Down Right
+    shoot "own-$scheme-long-score"
+    # The register empties while a plate on the stage has the keyboard. The hall takes it back, and
+    # shows so on the stage.
+    keys Tab
+    change_register "/^appearance/ { \$3 = \"$scheme\" } !/^purchase/ { print }"
+    shoot "own-$scheme-emptied"
   done
+  change_register '{ print }'
 }
 
 # What the hall looks like with unusual registers, and with changes that are not saved.
