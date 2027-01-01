@@ -86,54 +86,95 @@ component SwitchGroup inherits Rectangle {
     }
 }
 
-// One key for every value to sort the rods by. The headings are shown as they come, with the
-// direction and the priority at the end.
+// One key of the order bank.
+component OrderKey inherits Rectangle {
+    in property <string> text;
+    // What screen readers say, which the lettering may write in capitals.
+    in property <string> spoken: root.text;
+    in property <bool> enabled: true;
+    in property <bool> marked;
+    in property <bool> large;
+    callback pressed();
+    callback clicked();
+    border-radius: 3px;
+    background: Steel.tone.gap;
+    border-width: root.marked ? 2px : 0px;
+    border-color: white;
+    drop-shadow-blur: root.marked ? 10px : 0px;
+    drop-shadow-color: root.marked ? Steel.tone.accent : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.spoken;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.pressed();
+        }
+    }
+    Rectangle {
+        x: 2px;
+        y: touch.pressed ? 3px : 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-radius: 2px;
+        background: !root.enabled ? @linear-gradient(180deg, Steel.tone.off 0%, Steel.tone.off 100%)
+            : touch.has-hover
+            ? @linear-gradient(180deg, Steel.tone.key-top 0%, Steel.tone.key-mid 100%)
+            : @linear-gradient(180deg, Steel.tone.key-mid 0%, Steel.tone.key-low 100%);
+        Label {
+            x: 7px;
+            width: parent.width - 10px;
+            text: root.text;
+            // The end must stay in sight, because it holds the direction.
+            font-size: min(root.large ? 18px : 14px, self.width / root.text.character-count / 0.41);
+            letter-spacing: 0px;
+            color: root.enabled ? Steel.tone.bright : Steel.tone.faint;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.pressed();
+            root.clicked();
+        }
+    }
+}
+
+// One key for every value to sort the rods by, with the headings shown as they come, and one to
+// undo.
 component OrderBank inherits Bank {
     // With the mouse. From the keyboard, the next key can then reverse the order.
     callback clicked();
     in property <bool> large;
     property <length> head: root.large ? 24px : 18px;
     property <length> pitch: min(46px, (root.height - root.head + 2px) / root.count);
-    count: App.headings.length;
+    count: App.headings.length + 1;
     accessible-label: "Sort the purchases by";
-    chosen(index) => { App.sort-by(index); }
-    for heading[i] in App.headings: Rectangle {
+    chosen(index) => {
+        if (index < App.headings.length) {
+            App.sort-by(index);
+        } else {
+            App.undo-sort();
+        }
+    }
+    for heading[i] in App.headings: OrderKey {
         y: root.head + i * root.pitch;
         height: root.pitch - 2px;
-        border-radius: 3px;
-        background: Steel.tone.gap;
-        border-width: i == root.marked ? 2px : 0px;
-        border-color: white;
-        drop-shadow-blur: i == root.marked ? 10px : 0px;
-        drop-shadow-color: i == root.marked ? Steel.tone.accent : transparent;
-        accessible-role: AccessibleRole.button;
-        accessible-label: heading;
-        accessible-action-default => { root.press(i); }
-        Rectangle {
-            x: 2px;
-            y: touch.pressed ? 3px : 2px;
-            width: parent.width - 4px;
-            height: parent.height - 4px;
-            border-radius: 2px;
-            background: touch.has-hover
-                ? @linear-gradient(180deg, Steel.tone.key-top 0%, Steel.tone.key-mid 100%)
-                : @linear-gradient(180deg, Steel.tone.key-mid 0%, Steel.tone.key-low 100%);
-            Label {
-                x: 7px;
-                width: parent.width - 10px;
-                text: heading;
-                // The end must stay in sight, because it holds the direction and the priority.
-                font-size: min(root.large ? 18px : 14px, self.width / heading.character-count / 0.41);
-                letter-spacing: 0px;
-                color: Steel.tone.bright;
-            }
-        }
-        touch := TouchArea {
-            clicked => {
-                root.press(i);
-                root.clicked();
-            }
-        }
+        text: heading;
+        marked: i == root.marked;
+        large: root.large;
+        pressed => { root.press(i); }
+        clicked => { root.clicked(); }
+    }
+    OrderKey {
+        y: root.head + App.headings.length * root.pitch;
+        height: root.pitch - 2px;
+        text: "UNDO SORT";
+        spoken: "Undo sort";
+        enabled: App.can-undo-sort;
+        marked: App.headings.length == root.marked;
+        large: root.large;
+        pressed => { root.press(App.headings.length); }
+        clicked => { root.clicked(); }
     }
     // After the keys, because the focus that screen readers follow is a place in this list.
     Label {

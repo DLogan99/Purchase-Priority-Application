@@ -8,7 +8,8 @@
 //! | Start | [`Session::open`], then [`Session::view`] |
 //! | Show the register, after every change and every save | [`Session::view`]. Errors: "Calculation error" |
 //! | Click a row | [`Session::select`] |
-//! | Click a column heading | [`Session::sort_by`], then `view` and [`Session::heading`] |
+//! | Click a column heading | [`Session::sort_by`], then `view`, [`Session::heading`] and [`Session::main_sort`] |
+//! | Undo sort | [`Session::undo_sort`] if [`Session::can_undo_sort`], then the same |
 //! | Find while typing | [`View::find`], then `select` the first match |
 //! | Add | [`Session::new_form`]. Errors: "Date error" |
 //! | Edit | [`Session::selected`], [`Session::edit_form`]. Errors: "Edit purchase" |
@@ -427,6 +428,9 @@ pub struct Session {
     dirty: bool,
     /// The newest sort key comes first. True is descending.
     sort: Vec<(Column, bool)>,
+    /// What `sort` was before each choice, oldest first. Not capped, because a step is a few bytes
+    /// and every one of them must be able to lead back to ranking order. Like `sort`, never saved.
+    earlier_sorts: Vec<Vec<(Column, bool)>>,
     selected: Option<u32>,
 }
 
@@ -454,6 +458,7 @@ impl Session {
             path,
             dirty: false,
             sort: vec![],
+            earlier_sorts: vec![],
             selected: None,
         })
     }
@@ -532,6 +537,7 @@ impl Session {
     /// Sort by this column first, with earlier choices breaking ties. Repeating the first column
     /// reverses it.
     pub fn sort_by(&mut self, column: Column) {
+        self.earlier_sorts.push(self.sort.clone());
         let descending = match self.sort.iter().position(|&(c, _)| c == column) {
             Some(0) => !self.sort.remove(0).1,
             Some(i) => self.sort.remove(i).1,
@@ -540,15 +546,30 @@ impl Session {
         self.sort.insert(0, (column, descending));
     }
 
-    /// The column label, with the direction and priority of its sort: "Score ↓1".
+    pub fn can_undo_sort(&self) -> bool {
+        !self.earlier_sorts.is_empty()
+    }
+
+    /// Go back to the order before the last choice. Does nothing without one.
+    pub fn undo_sort(&mut self) {
+        if let Some(sort) = self.earlier_sorts.pop() {
+            self.sort = sort;
+        }
+    }
+
+    /// The column chosen last and whether it is descending. None in ranking order.
+    pub fn main_sort(&self) -> Option<(Column, bool)> {
+        self.sort.first().copied()
+    }
+
+    /// The column label, with an arrow for the direction on the main sort only: "Score ↓".
     pub fn heading(&self, column: Column) -> String {
         let label = column.label();
-        match self.sort.iter().position(|&(c, _)| c == column) {
-            Some(i) => {
-                let arrow = if self.sort[i].1 { "↓" } else { "↑" };
-                format!("{label} {arrow}{}", i + 1)
+        match self.main_sort() {
+            Some((main, descending)) if main == column => {
+                format!("{label} {}", if descending { "↓" } else { "↑" })
             }
-            None => label.into(),
+            _ => label.into(),
         }
     }
 

@@ -5,12 +5,13 @@ use purchase_priority::{
     comparison::OwnedImpact,
     preferences::Appearance,
     ranking::Recommendation,
-    session::{Column, Session, View},
+    session::{Column, Row, Session, View},
     storage::{self, SavedPurchase, SavedState},
 };
 use std::{
     fs,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 /// A new folder, removed when the test ends, even if it fails.
@@ -167,4 +168,94 @@ fn sorting_never_changes_budget_allocation() {
         assert_eq!(after.remaining_cents, Some(0), "sorted by {column:?}");
     }
     assert!(reordered);
+}
+
+#[test]
+fn only_a_lock_left_behind_is_cleared() {
+    let folder = Folder::new("lock");
+    let path = folder.0.join("register.ppa");
+    write_register(&path, None, vec![]);
+    let lock = folder.0.join(".register.ppa.lock");
+    let mut state = storage::load(&path).unwrap();
+    let running = std::process::id();
+    // A process that has ended and been waited for.
+    let mut child = Command::new("true").spawn().unwrap();
+    let dead = child.id();
+    child.wait().unwrap();
+
+    // Marked by an owner that held the system lock, or from an older version that is gone.
+    for left in [format!("{running} system-lock\n"), format!("{dead}\n")] {
+        fs::write(&lock, &left).unwrap();
+        state.revision = storage::save(&path, &state).expect(&left);
+        assert!(!lock.exists(), "{left:?} stayed");
+    }
+    // Nothing says that the owner is gone.
+    for held in [String::new(), format!("{running}\n")] {
+        fs::write(&lock, &held).unwrap();
+        assert!(
+            storage::save(&path, &state).is_err(),
+            "{held:?} was ignored"
+        );
+        assert_eq!(fs::read_to_string(&lock).unwrap(), held);
+    }
+    // A running save holds the system lock on the folder.
+    let system = fs::File::open(&folder.0).unwrap();
+    system.try_lock().unwrap();
+    let held = format!("{running} system-lock\n");
+    fs::write(&lock, &held).unwrap();
+    assert!(storage::save(&path, &state).is_err());
+    assert_eq!(fs::read_to_string(&lock).unwrap(), held);
+}
+
+#[test]
+fn sorting_by_budget_goes_by_amount() {
+    let folder = Folder::new("sort-budget");
+    let path = folder.0.join("register.ppa");
+    // The first takes 80 of the 100, which leaves the others 30, 9 and 100 short.
+    write_register(
+        &path,
+        Some(10_000),
+        vec![
+            purchase(1, "Boots", 5, 5, 8000),
+            purchase(2, "Coat", 5, 0, 5000),
+            purchase(3, "Mittens", 5, 0, 2900),
+            purchase(4, "Stove", 5, 0, 12_000),
+        ],
+    );
+    let mut session = Session::open(path).unwrap();
+    let mut by_budget = || {
+        session.sort_by(Column::Budget);
+        let rows = session.view().unwrap().rows;
+        rows.iter().map(Row::budget_text).collect::<Vec<_>>()
+    };
+    let mut expected = [
+        "DEFER $9.00 short",
+        "DEFER $30.00 short",
+        "DEFER $100.00 short",
+        "SELECT",
+    ];
+    assert_eq!(by_budget(), expected);
+    expected.reverse();
+    assert_eq!(by_budget(), expected);
+}
+
+#[test]
+fn a_failed_save_says_what_to_do() {
+    let folder = Folder::new("advice");
+    let path = folder.0.join("register.ppa");
+    write_register(&path, None, vec![purchase(1, "Boots", 5, 0, 8000)]);
+    let mut session = Session::open(path.clone()).unwrap();
+    session.remove(1);
+    let mut advice = || {
+        assert!(session.save().is_err());
+        session.save_advice().unwrap()
+    };
+
+    let mut other = Session::open(path.clone()).unwrap();
+    other.save().unwrap();
+    assert!(advice().starts_with("Another program changed the register:"));
+    fs::remove_file(&path).unwrap();
+    assert!(advice().starts_with("The register was deleted:"));
+    fs::write(&path, "not a register").unwrap();
+    assert!(advice().starts_with("The register can no longer be read:"));
 }

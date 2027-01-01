@@ -154,7 +154,62 @@ component Corner inherits VerticalLayout {
     }
 }
 
-// The pelmet of the curtain. Each swag puts the register in the order of its value.
+// One swag of the pelmet.
+component Swag inherits Rectangle {
+    in property <string> text;
+    in property <bool> marked;
+    in property <bool> enabled: true;
+    // Hangs in velvet. The one that is not a value to sort by does not.
+    in property <bool> velvet: true;
+    in property <float> zoom: 1;
+    callback chosen();
+    property <color> ink: root.velvet ? Gilt.theatre.velvet-ink : root.enabled ? Gilt.cream : Gilt.soft;
+    horizontal-stretch: 1;
+    // Headings of any length share the width.
+    min-width: 1px;
+    preferred-width: caption.preferred-width + 10px;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.chosen();
+        }
+    }
+    cloth := Path {
+        width: 100%;
+        height: 100%;
+        fit: ImageFit.fill;
+        property <float> w: self.width / 1px;
+        property <float> h: self.height / 1px;
+        property <float> hem: self.h * 0.72;
+        viewbox-width: self.w;
+        viewbox-height: self.h;
+        fill: root.velvet ? Gilt.velvet : Gilt.button;
+        stroke: root.marked ? (root.velvet ? Gilt.theatre.velvet-ink : Gilt.cream) : root.enabled ? Gilt.gold : Gilt.bronze;
+        stroke-width: root.marked ? 3px : hang.has-hover ? 2px : 1px;
+        MoveTo { x: 1; y: 1; }
+        LineTo { x: cloth.w - 1; y: 1; }
+        LineTo { x: cloth.w - 1; y: cloth.hem; }
+        QuadraticTo { control-x: cloth.w / 2; control-y: 2 * cloth.h - 2 - cloth.hem; x: 1; y: cloth.hem; }
+        Close { }
+    }
+    caption := Words {
+        width: parent.width - 6px;
+        y: (parent.height * 0.92 - self.height) / 2;
+        text: root.text;
+        font-size: 13px * root.zoom;
+        color: root.ink;
+        horizontal-alignment: center;
+    }
+    hang := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.chosen(); }
+    }
+}
+
+// The pelmet of the curtain. Each swag puts the register in the order of its value, and the last
+// one goes back to the order before.
 component Pelmet inherits HorizontalLayout {
     in property <float> zoom: 1;
     spacing: 8px * root.zoom;
@@ -171,12 +226,16 @@ component Pelmet inherits HorizontalLayout {
         focus-on-click: false;
         accessible-role: AccessibleRole.groupbox;
         accessible-label: "Order of the register";
-        accessible-description: "Arrow keys choose a value. Return sorts by it, and again reverses the order.";
+        accessible-description: "Arrow keys choose a value. Return sorts by it, and again reverses the order. The last button undoes the last sort.";
         accessible-delegate-focus: self.current;
         function sort(index: int) {
             if (!App.blocked) {
                 self.current = index;
-                App.sort-by(index);
+                if (index < App.headings.length) {
+                    App.sort-by(index);
+                } else {
+                    App.undo-sort();
+                }
             }
         }
         key-pressed(event) => {
@@ -190,7 +249,7 @@ component Pelmet inherits HorizontalLayout {
                 return accept;
             }
             if (event.text == Key.RightArrow) {
-                self.current = min(self.current + 1, App.headings.length - 1);
+                self.current = min(self.current + 1, App.headings.length);
                 return accept;
             }
             if (event.text == Key.LeftArrow) {
@@ -202,48 +261,25 @@ component Pelmet inherits HorizontalLayout {
                 return accept;
             }
             if (event.text == Key.End) {
-                self.current = App.headings.length - 1;
+                self.current = App.headings.length;
                 return accept;
             }
             reject
         }
         HorizontalLayout {
-            for heading[i] in App.headings: swag := Rectangle {
-                property <bool> marked: swags.has-focus && i == swags.current;
-                horizontal-stretch: 1;
-                // Headings of any length share the width.
-                min-width: 1px;
-                preferred-width: caption.preferred-width + 10px;
-                accessible-role: AccessibleRole.button;
-                accessible-label: heading;
-                accessible-action-default => { swags.sort(i); }
-                cloth := Path {
-                    width: 100%;
-                    height: 100%;
-                    fit: ImageFit.fill;
-                    property <float> w: self.width / 1px;
-                    property <float> h: self.height / 1px;
-                    property <float> hem: self.h * 0.72;
-                    viewbox-width: self.w;
-                    viewbox-height: self.h;
-                    fill: Gilt.velvet;
-                    stroke: swag.marked ? Gilt.theatre.velvet-ink : Gilt.gold;
-                    stroke-width: swag.marked ? 3px : hang.has-hover ? 2px : 1px;
-                    MoveTo { x: 1; y: 1; }
-                    LineTo { x: cloth.w - 1; y: 1; }
-                    LineTo { x: cloth.w - 1; y: cloth.hem; }
-                    QuadraticTo { control-x: cloth.w / 2; control-y: 2 * cloth.h - 2 - cloth.hem; x: 1; y: cloth.hem; }
-                    Close { }
-                }
-                caption := Words {
-                    width: parent.width - 6px;
-                    y: (parent.height * 0.92 - self.height) / 2;
-                    text: heading;
-                    font-size: 13px * root.zoom;
-                    color: Gilt.theatre.velvet-ink;
-                    horizontal-alignment: center;
-                }
-                hang := TouchArea { clicked => { swags.sort(i); } }
+            for heading[i] in App.headings: Swag {
+                text: heading;
+                marked: swags.has-focus && i == swags.current;
+                zoom: root.zoom;
+                chosen => { swags.sort(i); }
+            }
+            Swag {
+                text: "Undo sort";
+                marked: swags.has-focus && swags.current == App.headings.length;
+                enabled: App.can-undo-sort;
+                velvet: false;
+                zoom: root.zoom;
+                chosen => { swags.sort(App.headings.length); }
             }
         }
     }

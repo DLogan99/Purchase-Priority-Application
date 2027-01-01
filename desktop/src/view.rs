@@ -167,6 +167,7 @@ pub fn show_register(app: &App, session: &Session, view: &View, selected: usize)
     app.set_as_of(view.as_of.as_str().into());
     app.set_status(view.status.trim_start_matches("STATUS / ").into());
     app.set_unsaved(session.dirty());
+    app.set_can_undo_sort(session.can_undo_sort());
     app.set_headings(strings(Column::ALL.map(|column| {
         let heading = session.heading(column);
         // Only a narrow table needs these as single letters.
