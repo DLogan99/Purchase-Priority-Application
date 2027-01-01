@@ -490,7 +490,8 @@ impl Session {
         const UNREADABLE: &str =
             "The register can no longer be read: use Export CSV to keep your items.";
         match fs::symlink_metadata(&self.path) {
-            // Opening a pipe would wait forever, and saving never follows a link.
+            Ok(file) if file.is_symlink() => return Some("The register is a link, and the app does not save to links: use Export CSV, close the app, move the link away, start again and use Restore CSV."),
+            // Opening a pipe would wait forever.
             Ok(file) if !file.is_file() => return Some(UNREADABLE),
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 // At revision 0 it was never saved.

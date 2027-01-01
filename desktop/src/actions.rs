@@ -650,10 +650,18 @@ fn export(window: &AppWindow, desk: &mut Desk, path: &Path) {
             match desk.session.save_advice().filter(|_| desk.session.dirty()) {
                 Some(advice) => {
                     say_failed(window, &format!("Not saved. {advice}"));
+                    let register = desk.session.path();
+                    // A link would block the restored register too. Anything else that is wrong
+                    // with the file is explained at the next start.
+                    let move_link = if register.is_symlink() {
+                        format!("Move the link {} to another folder. ", register.display())
+                    } else {
+                        String::new()
+                    };
                     let steps = format!(
                         "{done} Your changes are in that file, but not in the register.\n\n\
-                         To bring them back, close Purchase Priority and discard the changes. Start \
-                         it again, press F10 and choose Restore CSV.\n\n\
+                         To bring them back, close Purchase Priority and discard the changes. \
+                         {move_link}Start it again, press F10 and choose Restore CSV.\n\n\
                          Restoring replaces everything in the register, including changes made by \
                          another program."
                     );
