@@ -246,7 +246,7 @@ fn sorted(session: &Session, column: Column) -> String {
         Column::Urgency => ("urgency", "lowest first", "highest first"),
         Column::Want => ("want", "lowest first", "highest first"),
         Column::Score => ("score", "lowest first", "highest first"),
-        Column::Budget => ("budget", "A to Z", "Z to A"),
+        Column::Budget => ("budget", "shortfalls first", "shortfalls last"),
     };
     let order = if down { down_order } else { up_order };
     format!("Sorted by {name}, {order}.")
