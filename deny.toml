@@ -8,6 +8,8 @@ exclude-dev = true
 # Unmaintained crates come in through Slint, AccessKit and winit. The workflow passes
 # `--warn unmaintained`, so they are reported without failing.
 unmaintained = "all"
+# Unsound code in any crate, not only direct dependencies, fails.
+unsound = "all"
 ignore = []
 
 [licenses]

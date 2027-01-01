@@ -29,8 +29,12 @@ chmod +x "$work/linuxdeploy"
 # The notices need cargo-about (see the workflow) and fail on a licence not in about.toml.
 doc="$appdir/usr/share/doc/ppa-slint"
 install -Dm644 "$root/LICENSE" "$doc/LICENSE"
+# cargo-about only warns when a licence text is missing, such as after a checksum in about.toml goes
+# stale, so a warning stops the build too.
 (cd "$root" && cargo about generate --locked --config about.toml --manifest-path desktop/Cargo.toml \
-  --output-file "$out/THIRD-PARTY-NOTICES.html" about.hbs)
+  --output-file "$out/THIRD-PARTY-NOTICES.html" about.hbs) 2>"$work/about.log" || { cat "$work/about.log" >&2; exit 1; }
+cat "$work/about.log" >&2
+if grep -q WARN "$work/about.log"; then echo "the licence notices are incomplete" >&2; exit 1; fi
 install -Dm644 "$out/THIRD-PARTY-NOTICES.html" "$doc/THIRD-PARTY-NOTICES.html"
 for licence in "$root"/desktop/fonts/*/OFL.txt; do
   install -Dm644 "$licence" "$doc/$(basename "$(dirname "$licence")")-OFL.txt"
