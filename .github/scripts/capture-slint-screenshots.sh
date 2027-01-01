@@ -123,7 +123,7 @@ stop_group() {
 }
 # The weston of Ubuntu 22.04 sometimes crashes by itself (#94), and then the app cannot go on. Only
 # that ends with status 75, which means "try once more". It must already have happened before
-# anything is stopped here, and the app must not have crashed.
+# anything is stopped here, and nothing else may be wrong with the app.
 weston_crashed() {
   local status=0
   [[ -n "$compositor" ]] || return 1
@@ -135,7 +135,13 @@ weston_crashed() {
   if kill -0 "$compositor" 2>/dev/null; then return 1; fi
   wait "$compositor" 2>/dev/null || status=$?
   # Killed by an illegal instruction, trap, abort, bus error, arithmetic error or segmentation fault.
-  [[ "$status" =~ ^(132|133|134|135|136|139)$ ]] && ! grep -q "It crashed" "$log"
+  [[ "$status" =~ ^(132|133|134|135|136|139)$ ]] && ! app_failed
+}
+# Whether the log of the app shows a panic, or any failure but the lost connection to weston.
+app_failed() {
+  local lost='stopped with .* on wayland: Error running winit event loop: Exit Failure: [0-9]+$'
+  grep -q "panicked at" "$log" ||
+    grep -E "^ppa-desktop: (stopped with|could not run)" "$log" | grep -Evq "$lost"
 }
 stop() {
   local status=$?
