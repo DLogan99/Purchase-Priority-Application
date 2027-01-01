@@ -218,8 +218,9 @@ case "$case" in
     ;;
   crash-on-close-wayland)
     shoot "startup-$case"
-    # The close button that the app draws itself.
-    xdotool mousemove 1380 222
+    # The close button that the app draws itself. This Weston only follows relative movement, so
+    # start from the corner, where both pointers agree.
+    xdotool mousemove 0 0
     sleep 1
     xdotool mousemove 1384 220
     sleep 1
