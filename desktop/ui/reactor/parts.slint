@@ -486,7 +486,9 @@ export component PushButton inherits Rectangle {
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == Key.Space) {
-                root.clicked();
+                if (!event.repeat) {
+                    root.clicked();
+                }
                 return accept;
             }
             reject
@@ -781,7 +783,7 @@ export component Selector inherits Rectangle {
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 letter-spacing: 0px;
-                font-size: root.large ? 20px : 16px;
+                font-size: clamp((root.width - 64px) / root.options[root.value].character-count / 0.42, 11px, root.large ? 20px : 16px);
                 color: Steel.tone.accent;
             }
             Arrow {

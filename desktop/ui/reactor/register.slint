@@ -120,7 +120,8 @@ component OrderBank inherits Bank {
                 x: 7px;
                 width: parent.width - 10px;
                 text: heading;
-                font-size: root.large ? 18px : 14px;
+                // The end must stay in sight, because it holds the direction and the priority.
+                font-size: min(root.large ? 18px : 14px, self.width / heading.character-count / 0.41);
                 letter-spacing: 0px;
                 color: Steel.tone.bright;
             }
@@ -778,7 +779,7 @@ export component ReactorRegister inherits Rectangle {
                                 { text: "EDIT", note: "Ctrl+E", spoken: "Edit" },
                                 { text: "DETAILS", note: "", spoken: "Score details" },
                                 { text: "OPEN LINK", note: "", spoken: "Open link" },
-                                { text: "REMOVE", note: "", spoken: "Remove", lit: true, lamp: Steel.red },
+                                { text: "REMOVE", note: "", spoken: "Remove", lit: root.count > 0, lamp: Steel.red },
                             ];
                             chosen(index) => {
                                 if (index == 0) {
