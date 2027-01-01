@@ -50,7 +50,8 @@ impl Entry {
         // The link only counts for words that the name does not have.
         find_in(&self.name, word, is_part)
             .map(by_name)
-            .or_else(|| self.find_in_link(word))
+            // Nearly every link has single letters, such as the "p" in "/p/".
+            .or_else(|| (word.len() > 1).then(|| self.find_in_link(word))?)
             .or_else(|| {
                 let close = self.name.iter().any(|w| is_close(word, w));
                 close.then_some(by_name(Level::Close))
@@ -67,30 +68,58 @@ impl Entry {
 
 /// What to search for. Without any letter or digit there is nothing to search.
 pub struct Query {
-    words: Vec<Word>,
+    /// True for a word such as "www" or "com", which the words of a saved link do not include.
+    words: Vec<(Word, bool)>,
     /// The same text read as a link or a part of one, such as "example.com". Empty if it is none.
     link: Vec<Word>,
 }
 
 impl Query {
     pub fn new(text: &str) -> Option<Self> {
-        let text = text.trim();
-        let is_link = text.contains('.') && !text.contains(char::is_whitespace);
-        let query = Self {
-            words: words(text),
-            link: link_words(if is_link { text } else { "" }),
+        let mut query = Self {
+            words: Vec::new(),
+            link: Vec::new(),
         };
+        let parts = || text.split_whitespace();
+        for part in parts() {
+            let link = is_link(part).then(|| link_words(part));
+            for word in words(part) {
+                let common = match &link {
+                    Some(link) => !link.contains(&word),
+                    None => is_common(&word),
+                };
+                if !query.words.contains(&(word.clone(), common)) {
+                    query.words.push((word, common));
+                }
+            }
+            if parts().count() == 1 {
+                query.link = link.unwrap_or_default();
+            }
+        }
         (!query.words.is_empty()).then_some(query)
     }
 
     pub fn find(&self, entry: &Entry) -> Option<Match> {
-        find_all(&self.words, |word| entry.find_word(word))
-            .or_else(|| find_all(&self.link, |word| entry.find_in_link(word)))
+        // A common word can only be missing if the link has another word of the query.
+        let in_link = || {
+            let mut words = self.words.iter().filter(|(_, common)| !common);
+            words.any(|(word, _)| entry.find_in_link(word).is_some())
+        };
+        let skipped = Match {
+            level: Level::Exact,
+            by_link: true,
+        };
+        let by_words = find_all(&self.words, |(word, common)| {
+            let found = entry.find_word(word);
+            found.or_else(|| (*common && in_link()).then_some(skipped))
+        });
+        let by_link = find_all(&self.link, |word| entry.find_in_link(word));
+        by_words.into_iter().chain(by_link).min()
     }
 }
 
 /// The match of the worst word, if there are words and all of them match.
-fn find_all(words: &[Word], find: impl Fn(&Word) -> Option<Match>) -> Option<Match> {
+fn find_all<T>(words: &[T], find: impl Fn(&T) -> Option<Match>) -> Option<Match> {
     let (first, rest) = words.split_first()?;
     rest.iter().try_fold(find(first)?, |worst, word| {
         let found = find(word)?;
@@ -167,16 +196,35 @@ fn words(text: &str) -> Vec<Word> {
     words
 }
 
-/// The words that tell links apart: those of the host and the path, without the ending of the
-/// host and other parts that nearly every link has.
-fn link_words(link: &str) -> Vec<Word> {
+/// Whether a text without spaces can be a link or a part of one.
+fn is_link(text: &str) -> bool {
+    text.contains('.') || text.contains("://")
+}
+
+/// Whether nearly every link has this word.
+fn is_common(word: &Word) -> bool {
     const COMMON: [&str; 9] = [
         "www", "com", "co", "net", "org", "html", "htm", "php", "index",
     ];
+    COMMON.iter().any(|c| c.chars().eq(word.iter().copied()))
+}
+
+/// The words that tell links apart: those of the host and the path, without the ending of the
+/// host and other parts that nearly every link has.
+fn link_words(link: &str) -> Vec<Word> {
     let link = link.split_once("://").map_or(link, |(_, rest)| rest);
     let link = link.split(['?', '#']).next().unwrap_or_default();
     let (host, path) = link.split_once('/').unwrap_or((link, ""));
-    let host = host.rsplit_once('.').map_or(host, |(name, _)| name);
+    let host = match host.rsplit_once('.') {
+        // Not the last number of an IP address, nor the name in "www.example", typed halfway.
+        Some((name, ending))
+            if !ending.starts_with(|c: char| c.is_ascii_digit())
+                && !words(name).iter().all(is_common) =>
+        {
+            name
+        }
+        _ => host,
+    };
     // "%20" and the like stand for a character that is not a plain letter.
     let mut pieces = path.split('%');
     let mut text = format!("{host} {}", pieces.next().unwrap_or_default());
@@ -185,7 +233,7 @@ fn link_words(link: &str) -> Vec<Word> {
         text.push_str(piece.get(2..).unwrap_or_default());
     }
     let mut words = words(&text);
-    words.retain(|w| w.len() > 1 && !COMMON.iter().any(|c| c.chars().eq(w.iter().copied())));
+    words.retain(|word| !is_common(word));
     words
 }
 
@@ -293,6 +341,29 @@ mod tests {
         ] {
             assert_eq!(by_link(query), None, "{query}");
         }
+
+        // Common words that were typed do not get in the way, but find nothing by themselves.
+        let shop = "https://www.tool-shop.com/p/1";
+        for query in ["www.tool", "tool-shop.com kettle", "www tool", shop] {
+            let found = find(query, "Kettle", shop).unwrap();
+            assert!(found.level == Level::Exact && found.by_link, "{query}");
+        }
+        for query in ["www", "com", "www.com", "https://", "com kettle", "p"] {
+            assert_eq!(find(query, "Kettle", shop), None, "{query}");
+        }
+        assert_eq!(by_name("com port", "COM port"), Some(Level::Exact));
+
+        // Links with little to go by, and the longest one.
+        let longest = format!("https://shop.example/{}", "ab/".repeat(675));
+        for link in [
+            "https://x.com/",
+            "http://[::1]/",
+            "http://10.0.0.99/",
+            &longest,
+        ] {
+            assert_eq!(find(link, "Kettle", link).unwrap().level, Level::Exact);
+        }
+        assert_eq!(find("10.0.0.99", "Kettle", "http://10.0.0.20/"), None);
 
         // The link only adds what the name lacks, and comes after names of the same level.
         let name_first = find("steps", "Steps", "https://steps.example/").unwrap();

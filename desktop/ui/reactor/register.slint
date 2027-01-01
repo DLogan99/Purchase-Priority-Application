@@ -99,7 +99,8 @@ component ScanStrip inherits HorizontalLayout {
         label: "Search items";
         placeholder: "Name or product link";
         function take-keyboard() {
-            if (self.wanted) {
+            // It can have the keyboard already, when the user comes back from another window.
+            if (self.wanted && !self.has-focus) {
                 self.focus();
                 self.select-all();
             }
@@ -115,7 +116,13 @@ component ScanStrip inherits HorizontalLayout {
                 App.search-focus = self.has-focus;
             }
         }
-        edited => { App.search-for(self.value); }
+        edited => {
+            App.search-for(self.value);
+            // A text that is too long was cut.
+            if (self.value != App.search-text) {
+                self.value = App.search-text;
+            }
+        }
         key(event) => {
             if (App.search-key(event)) {
                 return accept;

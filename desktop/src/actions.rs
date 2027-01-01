@@ -346,6 +346,9 @@ fn answer(window: &AppWindow, desk: &mut Desk, index: i32) {
             let name = name(desk, id);
             desk.session.remove(id);
             save(window, desk, &format!("Removed {name}."));
+            // Nobody chose the item that is selected now.
+            desk.chosen = None;
+            desk.offered = selected_shown(&window.global(), desk);
         }
         (Asked::Restore(backup), _) => {
             desk.session.restore(*backup);
@@ -488,22 +491,34 @@ fn entries(session: &Session, view: &View) -> Vec<Entry> {
 /// and comes back once it is found again. Until then, the best match is selected.
 fn search(window: &AppWindow, desk: &mut Desk) {
     let app = window.global::<App>();
+    let text = app.get_search_text();
+    // A pasted link is the longest text that makes sense.
+    if let Some((end, _)) = text.char_indices().nth(URL_LIMIT) {
+        app.set_search_text(text[..end].into());
+    }
     let selected = selected_shown(&app, desk);
     if selected.is_some() && selected != desk.offered {
         desk.chosen = selected;
     }
     find(&app, desk);
     let chosen = position(desk, desk.chosen);
-    let index = chosen.unwrap_or(0);
-    view::show_items(&app, &desk.view, &desk.shown, index);
-    desk.offered = selected_shown(&app, desk).filter(|_| chosen.is_none());
-
     let text = app.get_search_text();
     let text = text.trim();
+    let searched = Query::new(text).is_some();
+    let stays = position(desk, selected).filter(|_| !searched);
+    let index = chosen.or(stays).unwrap_or(0);
+    view::show_items(&app, &desk.view, &desk.shown, index);
+    // With nothing found, the last one is where the user goes back to.
+    desk.offered = match chosen {
+        Some(_) => None,
+        None => selected_shown(&app, desk).or(desk.offered),
+    };
+
     let listed = items(desk.shown.len());
     let found = match usize::try_from(app.get_search_level()).map(|level| Level::ALL[level]) {
+        _ if text.is_empty() => String::new(),
+        _ if !searched => "Type a letter or a digit to search.".into(),
         _ if desk.shown.is_empty() => format!("Nothing matches “{text}”."),
-        _ if desk.shown.iter().all(|s| s.found.is_none()) => String::new(),
         Err(_) => format!("Found {listed} for “{text}”."),
         Ok(Level::Exact) => format!("Only the exact matches for “{text}”: {listed}."),
         Ok(Level::Contains) => format!("Only what contains “{text}”: {listed}."),
@@ -521,7 +536,7 @@ fn clear_search(app: &App) {
 /// List every item again. What the search found stays selected.
 fn end_search(window: &AppWindow, desk: &mut Desk) {
     let app = window.global::<App>();
-    let selected = selected_shown(&app, desk).or(desk.chosen);
+    let selected = selected_shown(&app, desk).or(desk.chosen).or(desk.offered);
     clear_search(&app);
     find(&app, desk);
     let index = position(desk, selected).unwrap_or(0);

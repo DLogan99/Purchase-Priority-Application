@@ -322,7 +322,8 @@ component Seeker inherits Rectangle {
     border-color: input.has-focus ? Gilt.cream : Gilt.gold;
     background: input.has-focus ? Gilt.theatre.well-focus : Gilt.theatre.well;
     function take-keyboard() {
-        if (root.wanted) {
+        // It can have the keyboard already, when the user comes back from another window.
+        if (root.wanted && !input.has-focus) {
             input.focus();
             input.select-all();
         }
@@ -356,7 +357,13 @@ component Seeker inherits Rectangle {
             selection-background-color: Gilt.gold;
             selection-foreground-color: Gilt.on-gold;
             accessible-role: AccessibleRole.none;
-            edited => { App.search-for(self.text); }
+            edited => {
+                App.search-for(self.text);
+                // A text that is too long was cut.
+                if (self.text != App.search-text) {
+                    self.text = App.search-text;
+                }
+            }
             key-pressed(event) => {
                 if (App.search-key(event)) {
                     return accept;
