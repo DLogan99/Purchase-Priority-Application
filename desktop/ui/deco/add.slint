@@ -1,13 +1,14 @@
-// Art Deco Add form: a programme in four acts, one shown at a time, with ratings set in rows
-// of lozenges.
-import { App, Ask, Draft, Verdict } from "../register.slint";
-import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, ArrowButton, Pilaster } from "parts.slint";
+// Art Deco form: a programme in four acts, one shown at a time, with ratings set in rows of
+// lozenges. Editing is a return engagement: two ticket stubs say which purchase it is, and the
+// result is compared with the saved one.
+import { App, Ask, Draft, Item } from "../register.slint";
+import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, ArrowButton, Pilaster, TicketShape } from "parts.slint";
 
 component ActTab inherits Rectangle {
     in property <string> numeral;
     in property <string> title;
     in property <bool> current;
-    in property <bool> large;
+    in property <float> zoom: 1;
     callback chosen();
     horizontal-stretch: 1;
     accessible-role: AccessibleRole.tab;
@@ -22,8 +23,8 @@ component ActTab inherits Rectangle {
         viewbox-width: self.w;
         viewbox-height: self.h;
         fit: ImageFit.fill;
-        fill: root.current ? @linear-gradient(180deg, #efd48d 0%, Gilt.gold 100%)
-            : touch.has-hover ? #3a3222 : #1b1813;
+        fill: root.current ? Gilt.metal
+            : touch.has-hover ? Gilt.hover : Gilt.plaque;
         stroke: scope.has-focus ? Gilt.cream : root.current ? Gilt.pale : Gilt.bronze;
         stroke-width: scope.has-focus ? 3px : 1px;
         MoveTo { x: 1; y: arch.h; }
@@ -46,18 +47,18 @@ component ActTab inherits Rectangle {
         Text {
             text: root.numeral;
             font-family: Gilt.display;
-            font-size: root.large ? 26px : 19px;
+            font-size: 19px * root.zoom;
             vertical-alignment: center;
-            color: root.current ? #15120b : Gilt.pale;
+            color: root.current ? Gilt.on-gold : Gilt.pale;
             accessible-role: AccessibleRole.none;
         }
         Words {
             text: root.title;
-            font-size: root.large ? 21px : 16px;
+            font-size: 16px * root.zoom;
             vertical-alignment: center;
             font-weight: 700;
             overflow: clip;
-            color: root.current ? #15120b : Gilt.cream;
+            color: root.current ? Gilt.on-gold : Gilt.cream;
         }
     }
     touch := TouchArea { clicked => { root.chosen(); } }
@@ -90,13 +91,13 @@ component Inscription inherits Rectangle {
     }
     in property <string> label;
     in property <string> placeholder;
-    in property <bool> large;
+    in property <float> zoom: 1;
     in-out property <string> value <=> input.text;
     callback edited();
     forward-focus: input;
     horizontal-stretch: 1;
     preferred-width: 1px;
-    height: root.large ? 92px : 64px;
+    height: 64px * root.zoom;
     vertical-stretch: 0;
     accessible-role: AccessibleRole.text-input;
     accessible-label: root.label;
@@ -110,14 +111,14 @@ component Inscription inherits Rectangle {
         y: 0;
         width: 100%;
         text: root.label;
-        font-size: root.large ? 18px : 14px;
+        font-size: 14px * root.zoom;
         horizontal-alignment: center;
         color: input.has-focus ? Gilt.pale : Gilt.soft;
     }
     Rectangle {
-        y: root.large ? 28px : 21px;
+        y: 21px * root.zoom;
         height: parent.height - self.y - 6px;
-        background: input.has-focus ? #07130f : #0000003d;
+        background: input.has-focus ? Gilt.theatre.well-focus : Gilt.theatre.well;
         Rectangle {
             y: parent.height - self.height;
             height: input.has-focus ? 3px : 1px;
@@ -131,7 +132,7 @@ component Inscription inherits Rectangle {
             if input.text == "" && !input.has-focus: Words {
                 width: 100%;
                 text: root.placeholder;
-                font-size: root.large ? 20px : 15px;
+                font-size: 15px * root.zoom;
                 font-weight: 400;
                 horizontal-alignment: center;
                 color: Gilt.soft;
@@ -142,13 +143,13 @@ component Inscription inherits Rectangle {
                 width: max(parent.width - 2px, self.preferred-width);
                 height: 100%;
                 font-family: Gilt.body;
-                font-size: root.large ? 25px : 19px;
+                font-size: 19px * root.zoom;
                 font-weight: 600;
                 color: Gilt.cream;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 selection-background-color: Gilt.gold;
-                selection-foreground-color: #15120b;
+                selection-foreground-color: Gilt.on-gold;
                 accessible-role: AccessibleRole.none;
                 edited => { root.edited(); }
                 cursor-position-changed(cursor) => {
@@ -192,13 +193,13 @@ component RatingRow inherits Rectangle {
     in property <string> label;
     in property <string> meaning;
     in property <int> value;
-    in property <bool> large;
+    in property <float> zoom: 1;
     callback picked(value: int);
     forward-focus: scope;
-    height: root.large ? 62px : 36px;
+    height: 36px * root.zoom;
     vertical-stretch: 0;
-    property <length> gem: root.large ? 32px : 21px;
-    property <length> side: (root.width - gems.width) / 2 - (root.large ? 34px : 22px);
+    property <length> gem: 21px * root.zoom;
+    property <length> side: (root.width - gems.width) / 2 - 22px * root.zoom;
     function set(value: int) {
         root.picked(clamp(value, 0, 5));
     }
@@ -217,7 +218,7 @@ component RatingRow inherits Rectangle {
         width: 100%;
         height: 100%;
         step: 4px;
-        fill: #245443;
+        fill: Gilt.chosen;
         stroke: Gilt.cream;
         stroke-width: 2px;
     }
@@ -225,7 +226,7 @@ component RatingRow inherits Rectangle {
         x: 14px;
         width: root.side - 14px;
         text: root.label;
-        font-size: root.large ? 21px : 16px;
+        font-size: 16px * root.zoom;
         horizontal-alignment: right;
         color: Gilt.cream;
     }
@@ -237,7 +238,7 @@ component RatingRow inherits Rectangle {
         x: parent.width - root.side;
         width: root.side - 10px;
         text: root.meaning;
-        font-size: root.large ? 19px : 14px;
+        font-size: 14px * root.zoom;
         font-weight: 400;
         color: root.value > 0 ? Gilt.pale : Gilt.soft;
     }
@@ -288,10 +289,10 @@ component Choices inherits Rectangle {
     in property <string> label;
     in property <[string]> options;
     in property <int> value;
-    in property <bool> large;
+    in property <float> zoom: 1;
     callback picked(value: int);
     forward-focus: scope;
-    height: root.large ? 88px : 58px;
+    height: 58px * root.zoom;
     vertical-stretch: 0;
     accessible-role: AccessibleRole.radio-group;
     accessible-label: root.label;
@@ -300,16 +301,16 @@ component Choices inherits Rectangle {
         y: 0;
         width: 100%;
         text: root.label;
-        font-size: root.large ? 18px : 14px;
+        font-size: 14px * root.zoom;
         horizontal-alignment: center;
         color: scope.has-focus ? Gilt.pale : Gilt.soft;
     }
     frame := Rectangle {
-        y: root.large ? 28px : 20px;
+        y: 20px * root.zoom;
         height: parent.height - self.y - 4px;
         border-width: scope.has-focus ? 3px : 1px;
         border-color: scope.has-focus ? Gilt.cream : Gilt.bronze;
-        background: #0000003d;
+        background: Gilt.theatre.well;
         for option[i] in root.options: Rectangle {
             property <length> cell: (frame.width - 6px) / root.options.length;
             x: 3px + i * self.cell;
@@ -325,9 +326,9 @@ component Choices inherits Rectangle {
             Words {
                 width: parent.width - 6px;
                 text: option;
-                font-size: root.large ? 18px : 14px;
+                font-size: 14px * root.zoom;
                 horizontal-alignment: center;
-                color: i == root.value ? #15120b : Gilt.text;
+                color: i == root.value ? Gilt.on-gold : Gilt.text;
             }
             TouchArea {
                 clicked => {
@@ -356,9 +357,35 @@ component Choices inherits Rectangle {
     }
 }
 
+// A fact about the saved purchase that the form cannot change.
+component Stub inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <float> zoom: 1;
+    width: 160px * root.zoom;
+    height: 32px * root.zoom;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label + " " + root.value;
+    TicketShape {
+        width: 100%;
+        height: 100%;
+        fill: Gilt.plaque;
+        stroke: Gilt.gold;
+        stroke-width: 1px;
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 7px * root.zoom;
+        Words { text: root.label; font-size: 14px * root.zoom; color: Gilt.soft; vertical-alignment: center; }
+        Words { text: root.value; font-size: 16px * root.zoom; font-weight: 700; color: Gilt.cream; vertical-alignment: center; }
+    }
+}
+
 export component DecoAdd inherits Rectangle {
-    property <bool> large: root.height > 760px && root.width > 1300px;
+    property <float> zoom: Gilt.zoom(root.width, root.height);
     in-out property <int> act: 0;
+    // The purchase being edited stays selected while the form is open.
+    property <Item> saved: App.items[App.selected];
     property <int> failures: Draft.failures;
     // Only the first act has entries that can be rejected.
     changed failures => { root.act = 0; }
@@ -369,31 +396,54 @@ export component DecoAdd inherits Rectangle {
     }
 
     for side in 2: Pilaster {
-        x: side == 0 ? (root.large ? 110px : 24px) : parent.width - self.width - (root.large ? 110px : 24px);
-        y: root.large ? 40px : 16px;
+        x: side == 0 ? 24px * root.zoom : parent.width - self.width - 24px * root.zoom;
+        y: 16px * root.zoom;
         height: parent.height - 2 * self.y;
     }
 
     VerticalLayout {
-        x: root.large ? 190px : 66px;
+        x: 66px * root.zoom;
         y: 0;
         width: parent.width - 2 * self.x;
         height: 100%;
-        padding-top: root.large ? 28px : 8px;
-        padding-bottom: root.large ? 34px : 12px;
+        padding-top: 8px * root.zoom;
+        padding-bottom: 12px * root.zoom;
 
-        Text {
-            height: root.large ? 84px : 46px;
-            text: Draft.editing ? "Edit Purchase" : "A New Purchase";
-            font-family: Gilt.display;
-            font-size: root.large ? 50px : 29px;
-            color: Gilt.pale;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        Rectangle {
+            height: 46px * root.zoom;
+            if !Draft.editing: Text {
+                text: "A New Purchase";
+                font-family: Gilt.display;
+                font-size: 29px * root.zoom;
+                color: Gilt.pale;
+            }
+            if Draft.editing: VerticalLayout {
+                y: 0;
+                width: parent.width - 2 * 190px * root.zoom;
+                height: 42px * root.zoom;
+                alignment: center;
+                spacing: 1px * root.zoom;
+                Text {
+                    text: "Edit Purchase";
+                    font-family: Gilt.display;
+                    font-size: 22px * root.zoom;
+                    color: Gilt.pale;
+                    horizontal-alignment: center;
+                }
+                // The name as saved, which the later acts do not show.
+                Spoken {
+                    text: root.saved.name;
+                    font-size: 14px * root.zoom;
+                    color: Gilt.soft;
+                    horizontal-alignment: center;
+                }
+            }
+            if Draft.editing: Stub { x: 16px * root.zoom; zoom: root.zoom; label: "No."; value: root.saved.id; }
+            if Draft.editing: Stub { x: parent.width - self.width - 16px * root.zoom; zoom: root.zoom; label: "Added"; value: root.saved.added; }
         }
         HorizontalLayout {
-            height: root.large ? 58px : 38px;
-            padding-left: root.large ? 24px : 16px;
+            height: 38px * root.zoom;
+            padding-left: 16px * root.zoom;
             padding-right: self.padding-left;
             spacing: 4px;
             accessible-role: AccessibleRole.tab-list;
@@ -409,7 +459,7 @@ export component DecoAdd inherits Rectangle {
                 numeral: tab.numeral;
                 title: tab.title;
                 current: i == root.act;
-                large: root.large;
+                 zoom: root.zoom;
                 chosen => { root.act = i; }
             }
         }
@@ -418,31 +468,31 @@ export component DecoAdd inherits Rectangle {
             Stepped {
                 width: 100%;
                 height: 100%;
-                step: root.large ? 12px : 8px;
-                fill: @linear-gradient(180deg, Gilt.emerald-light 0%, Gilt.emerald 55%, #081611 100%);
+                step: 8px * root.zoom;
+                fill: Gilt.stage;
                 stroke-width: 2px;
             }
             Stepped {
                 width: parent.width - 12px;
                 height: parent.height - 12px;
-                step: root.large ? 12px : 8px;
-                stroke: #c9a24e70;
+                step: 8px * root.zoom;
+                stroke: Gilt.gold.with-alpha(44%);
             }
 
             VerticalLayout {
-                x: root.large ? 70px : 40px;
+                x: 40px * root.zoom;
                 y: 0;
                 width: parent.width - 2 * self.x;
                 height: 100%;
-                padding-top: root.large ? 34px : 20px;
-                padding-bottom: root.large ? 30px : 16px;
-                spacing: root.large ? 24px : 10px;
+                padding-top: 20px * root.zoom;
+                padding-bottom: 16px * root.zoom;
+                spacing: 10px * root.zoom;
 
                 if root.act == 0: VerticalLayout {
                     vertical-stretch: 1;
                     alignment: space-around;
                     Inscription {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: "Name of the item";
                         placeholder: "Required";
                         value <=> Draft.name;
@@ -450,30 +500,30 @@ export component DecoAdd inherits Rectangle {
                         first: true;
                     }
                     HorizontalLayout {
-                        spacing: root.large ? 50px : 30px;
+                        spacing: 30px * root.zoom;
                         Inscription {
-                            large: root.large;
+                             zoom: root.zoom;
                             label: "Cost in USD";
                             placeholder: "Blank if unknown";
                             value <=> Draft.price;
                             edited => { Draft.changed-value(); }
                         }
                         Inscription {
-                            large: root.large;
+                             zoom: root.zoom;
                             label: "Days until needed";
                             placeholder: "Blank if no deadline";
                             value <=> Draft.days;
                             edited => { Draft.changed-value(); }
                         }
                         Inscription {
-                            large: root.large;
+                             zoom: root.zoom;
                             label: "Lead days to obtain it";
                             value <=> Draft.lead;
                             edited => { Draft.changed-value(); }
                         }
                     }
                     Inscription {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: "Product link";
                         placeholder: "Optional, https://...";
                         value <=> Draft.url;
@@ -485,12 +535,12 @@ export component DecoAdd inherits Rectangle {
                     alignment: space-around;
                     Spoken {
                         text: "Disruption left after using alternatives. The highest rating counts.";
-                        font-size: root.large ? 20px : 15px;
+                        font-size: 15px * root.zoom;
                         horizontal-alignment: center;
                         color: Gilt.soft;
                     }
                     for name[i] in Draft.necessity-names: RatingRow {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: name;
                         value: Draft.necessity[i];
                         meaning: Draft.necessity-texts[i][Draft.necessity[i]];
@@ -506,12 +556,12 @@ export component DecoAdd inherits Rectangle {
                     alignment: space-around;
                     Spoken {
                         text: "Satisfaction the item would bring. The highest rating counts.";
-                        font-size: root.large ? 20px : 15px;
+                        font-size: 15px * root.zoom;
                         horizontal-alignment: center;
                         color: Gilt.soft;
                     }
                     for name[i] in Draft.want-names: RatingRow {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: name;
                         value: Draft.want[i];
                         meaning: Draft.want-texts[i][Draft.want[i]];
@@ -526,7 +576,7 @@ export component DecoAdd inherits Rectangle {
                     vertical-stretch: 1;
                     alignment: space-around;
                     RatingRow {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: "If delayed";
                         value: Draft.delay;
                         meaning: Draft.delay-names[Draft.delay];
@@ -537,7 +587,7 @@ export component DecoAdd inherits Rectangle {
                         first: true;
                     }
                     Choices {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: "Is there an adequate alternative?";
                         options: ["No", "Yes"];
                         value: Draft.alternative ? 1 : 0;
@@ -547,14 +597,14 @@ export component DecoAdd inherits Rectangle {
                         }
                     }
                     Choices {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: "Effect on items already owned (does not change the score)";
                         options: Draft.impact-names;
                         value: Draft.impact;
                         picked(value) => { Draft.impact = value; }
                     }
                     RatingRow {
-                        large: root.large;
+                         zoom: root.zoom;
                         label: "Price against similar items";
                         value: Draft.price-rating;
                         meaning: Draft.price-names[Draft.price-rating];
@@ -565,11 +615,12 @@ export component DecoAdd inherits Rectangle {
                 // Running result.
                 verdict := Rectangle {
                     // A reason for a failed save can need two lines.
-                    height: Draft.error != "" ? (root.large ? 64px : 44px) : (root.large ? 44px : 28px);
+                    height: Draft.error != "" ? 44px * root.zoom : 28px * root.zoom;
                     vertical-stretch: 0;
                     property <string> summary: Draft.error != ""
                         ? Draft.error
-                        : "So far " + Draft.score + " points: " + Draft.recommendation + ", before budget";
+                        : (Draft.editing ? "Saved with " + root.saved.score + " points, now " + Draft.score + ": " : "So far " + Draft.score + " points: ")
+                            + Draft.recommendation + ", before budget";
                     for side in 2: Rectangle {
                         x: side == 0 ? 0px : parent.width - self.width;
                         y: parent.height / 2;
@@ -583,22 +634,22 @@ export component DecoAdd inherits Rectangle {
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         wrap: word-wrap;
-                        font-size: root.large ? 22px : 16px;
-                        color: Draft.error != "" ? Gilt.rose : Gilt.pale;
+                        font-size: 16px * root.zoom;
+                        color: Draft.error != "" ? Gilt.theatre.avoid : Gilt.pale;
                         accessible-live-region: AccessibleLiveness.polite;
                     }
                 }
             }
         }
-        Rectangle { height: root.large ? 20px : 9px; }
+        Rectangle { height: 9px * root.zoom; }
         HorizontalLayout {
-            height: root.large ? 46px : 35px;
+            height: 35px * root.zoom;
             alignment: center;
             spacing: 10px;
-            ArrowButton { height: parent.height; text-size: root.large ? 20px : 16px; text: "Back"; enabled: root.act > 0; clicked => { root.act -= 1; } }
-            ArrowButton { height: parent.height; text-size: root.large ? 20px : 16px; text: "Next"; enabled: root.act < 3; clicked => { root.act += 1; } }
-            ArrowButton { height: parent.height; text-size: root.large ? 20px : 16px; primary: true; text: "Save purchase"; keys: "Ctrl+S"; clicked => { Draft.submit(); } }
-            ArrowButton { height: parent.height; text-size: root.large ? 20px : 16px; text: "Cancel"; keys: "Esc"; clicked => { Draft.cancel(); } }
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; text: "Back"; enabled: root.act > 0; clicked => { root.act -= 1; } }
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; text: "Next"; enabled: root.act < 3; clicked => { root.act += 1; } }
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; primary: true; text: Draft.editing ? "Save changes" : "Save purchase"; keys: "Ctrl+S"; clicked => { Draft.submit(); } }
+            ArrowButton { height: parent.height; text-size: 16px * root.zoom; text: "Cancel"; keys: "Esc"; clicked => { Draft.cancel(); } }
         }
     }
 }

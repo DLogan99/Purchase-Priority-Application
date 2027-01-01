@@ -1,32 +1,36 @@
 // Art Deco register: a symmetrical theatre hall. The featured item stands centre stage under a
 // fan, with the other purchases as mirrored plaques in two wings, in rank order left to right.
+//
+// Every control has a place in the building: the pelmet under the marquee sets the order, the
+// plates at the foot of the stage act on the featured item, and the box office below does the rest.
 import { App, Item, Page, Sheet, Verdict } from "../register.slint";
-import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, Crown, ArrowButton, Pilaster } from "parts.slint";
+import { Gilt, Words, Spoken, Stepped, Lozenges, Sunburst, Crown, Pilaster, Plate, Ticket } from "parts.slint";
 
 component Plaque inherits Rectangle {
     in property <Item> item;
     in property <bool> mirrored;
     in property <bool> chosen;
     in property <bool> focused;
-    in property <bool> large;
+    in property <float> zoom: 1;
     callback picked();
-    property <length> medal: min(root.height - 10px, 76px);
-    property <length> tail: root.large ? 74px : 48px;
-    property <color> gem: root.item.verdict == Verdict.buy ? Gilt.pale
-        : root.item.verdict == Verdict.wait ? Gilt.soft : Gilt.rose;
+    property <length> medal: 46px * root.zoom;
+    // A score of any length is shown in full, in more room and smaller letters.
+    property <int> digits: max(3, "\{root.item.score}".character-count);
+    property <length> tail: root.zoom * (30px + 6px * root.digits);
+    property <length> middle: root.width - root.medal - root.tail - 34px;
+    property <color> gem: Gilt.gem(root.item.verdict);
+    property <string> line: root.item.recommendation + "  ·  " + root.item.price;
 
     Stepped {
         width: 100%;
         height: 100%;
         step: 5px;
-        fill: root.chosen
-            ? @linear-gradient(180deg, #245443 0%, #0c1f19 100%)
-            : touch.has-hover ? #2a251b : #1b1813f0;
+        fill: root.chosen ? Gilt.chosen : touch.has-hover ? Gilt.hover : Gilt.plaque.with-alpha(94%);
         stroke: root.chosen ? (root.focused ? Gilt.cream : Gilt.pale) : Gilt.bronze;
         stroke-width: root.chosen ? (root.focused ? 3px : 2px) : 1px;
     }
     // Rank, on the outer side of each wing.
-    badge := Rectangle {
+    Rectangle {
         x: root.mirrored ? parent.width - self.width - 8px : 8px;
         width: root.medal;
         height: self.width;
@@ -38,10 +42,13 @@ component Plaque inherits Rectangle {
             fill: root.gem;
         }
         Text {
+            // The diamond is narrow above and below its middle, so long numerals need small letters.
+            property <int> letters: root.item.numeral.character-count;
             text: root.item.numeral;
             font-family: Gilt.display;
-            font-size: root.item.numeral.character-count > 5 || root.item.rank > 99 ? 11px
-                : root.item.numeral.character-count > 3 ? 14px : root.large ? 21px : 18px;
+            font-size: root.zoom * (self.letters > 5 ? 8.5px : self.letters > 4 ? 9.5px
+                : self.letters > 3 || root.item.rank > 99 ? 11px
+                : self.letters > 2 ? 12.5px : self.letters > 1 ? 14px : 18px);
             color: Gilt.cream;
             accessible-role: AccessibleRole.none;
         }
@@ -52,31 +59,42 @@ component Plaque inherits Rectangle {
         width: root.tail;
         text: root.item.score;
         font-family: Gilt.display;
-        font-size: root.large ? 32px : 23px;
+        font-size: root.tail / root.digits * 1.44;
         color: root.gem;
         horizontal-alignment: center;
         accessible-role: AccessibleRole.none;
     }
     VerticalLayout {
         x: root.mirrored ? root.tail + 18px : root.medal + 16px;
-        width: parent.width - root.medal - root.tail - 34px;
+        width: root.middle;
         y: 0;
         height: 100%;
         alignment: center;
-        spacing: root.large ? 6px : 3px;
-        Words {
+        spacing: 3px * root.zoom;
+        name := Words {
+            // A name that is too long for one line gets two, in smaller letters.
+            property <bool> long: measure.preferred-width > root.middle;
             text: root.item.name;
-            font-size: root.large ? 21px : 16px;
+            font-size: root.zoom * (self.long ? 14px : 16px);
             font-weight: 700;
+            wrap: self.long ? word-wrap : no-wrap;
+            max-lines: 2;
             color: Gilt.cream;
             horizontal-alignment: root.mirrored ? right : left;
         }
         Words {
-            text: root.item.recommendation + "  ·  " + root.item.price;
-            font-size: root.large ? 18px : 14px;
+            text: root.line;
+            // A very large price still has to fit.
+            font-size: min(14px * root.zoom, root.middle * 1.95 / root.line.character-count);
             color: root.gem;
             horizontal-alignment: root.mirrored ? right : left;
         }
+    }
+    measure := Words {
+        visible: false;
+        text: root.item.name;
+        font-size: 16px * root.zoom;
+        font-weight: 700;
     }
     touch := TouchArea { clicked => { root.picked(); } }
 }
@@ -84,7 +102,7 @@ component Plaque inherits Rectangle {
 component Fact inherits VerticalLayout {
     in property <string> label;
     in property <string> value;
-    in property <bool> large;
+    in property <float> zoom: 1;
     horizontal-stretch: 1;
     preferred-width: 1px;
     spacing: 3px;
@@ -92,407 +110,766 @@ component Fact inherits VerticalLayout {
     accessible-label: root.label + " " + root.value;
     Words {
         text: root.label;
-        font-size: root.large ? 15px : 13px;
+        font-size: 13px * root.zoom;
         color: Gilt.soft;
         horizontal-alignment: center;
     }
     Words {
         text: root.value;
-        font-size: root.large ? 20px : 15px;
+        font-size: 15px * root.zoom;
         color: Gilt.cream;
         horizontal-alignment: center;
     }
 }
 
+// What stands in a top corner of the stage, beside the fan.
+component Corner inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> below;
+    in property <float> zoom: 1;
+    width: 58px * root.zoom;
+    alignment: start;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label + " " + root.value + " " + root.below;
+    Words {
+        text: root.label;
+        font-size: 12px * root.zoom;
+        color: Gilt.soft;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: root.value;
+        font-family: Gilt.display;
+        font-size: root.zoom * min(20px, 85px / max(1, root.value.character-count));
+        color: Gilt.pale;
+        horizontal-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+    if root.below != "": Words {
+        text: root.below;
+        font-size: 12px * root.zoom;
+        color: Gilt.soft;
+        horizontal-alignment: center;
+    }
+}
+
+// The pelmet of the curtain. Each swag puts the register in the order of its value.
+component Pelmet inherits HorizontalLayout {
+    in property <float> zoom: 1;
+    spacing: 8px * root.zoom;
+    Spoken {
+        text: "In order of";
+        font-size: 13px * root.zoom;
+        color: Gilt.pale;
+        overflow: clip;
+        vertical-alignment: center;
+    }
+    swags := FocusScope {
+        in-out property <int> current;
+        horizontal-stretch: 1;
+        focus-on-click: false;
+        accessible-role: AccessibleRole.groupbox;
+        accessible-label: "Order of the register";
+        accessible-description: "Arrow keys choose a value. Return sorts by it, and again reverses the order.";
+        accessible-delegate-focus: self.current;
+        function sort(index: int) {
+            if (!App.blocked) {
+                self.current = index;
+                App.sort-by(index);
+            }
+        }
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt) {
+                return reject;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                if (!event.repeat) {
+                    self.sort(self.current);
+                }
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                self.current = min(self.current + 1, App.headings.length - 1);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                self.current = max(self.current - 1, 0);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                self.current = 0;
+                return accept;
+            }
+            if (event.text == Key.End) {
+                self.current = App.headings.length - 1;
+                return accept;
+            }
+            reject
+        }
+        HorizontalLayout {
+            for heading[i] in App.headings: swag := Rectangle {
+                property <bool> marked: swags.has-focus && i == swags.current;
+                horizontal-stretch: 1;
+                // Headings of any length share the width.
+                min-width: 1px;
+                preferred-width: caption.preferred-width + 10px;
+                accessible-role: AccessibleRole.button;
+                accessible-label: heading;
+                accessible-action-default => { swags.sort(i); }
+                cloth := Path {
+                    width: 100%;
+                    height: 100%;
+                    fit: ImageFit.fill;
+                    property <float> w: self.width / 1px;
+                    property <float> h: self.height / 1px;
+                    property <float> hem: self.h * 0.72;
+                    viewbox-width: self.w;
+                    viewbox-height: self.h;
+                    fill: Gilt.velvet;
+                    stroke: swag.marked ? Gilt.theatre.velvet-ink : Gilt.gold;
+                    stroke-width: swag.marked ? 3px : hang.has-hover ? 2px : 1px;
+                    MoveTo { x: 1; y: 1; }
+                    LineTo { x: cloth.w - 1; y: 1; }
+                    LineTo { x: cloth.w - 1; y: cloth.hem; }
+                    QuadraticTo { control-x: cloth.w / 2; control-y: 2 * cloth.h - 2 - cloth.hem; x: 1; y: cloth.hem; }
+                    Close { }
+                }
+                caption := Words {
+                    width: parent.width - 6px;
+                    y: (parent.height * 0.92 - self.height) / 2;
+                    text: heading;
+                    font-size: 13px * root.zoom;
+                    color: Gilt.theatre.velvet-ink;
+                    horizontal-alignment: center;
+                }
+                hang := TouchArea { clicked => { swags.sort(i); } }
+            }
+        }
+    }
+}
+
+// The window where the usher finds a seat by name. Typing in the hall does the same.
+component Usher inherits Rectangle {
+    in property <float> zoom: 1;
+    // The keyboard goes back to the hall.
+    callback left();
+    horizontal-stretch: 1;
+    accessible-role: AccessibleRole.text-input;
+    accessible-label: "Find by name";
+    accessible-value: input.text;
+    accessible-placeholder-text: "Find by name";
+    accessible-action-set-value(text) => { root.find(text); }
+    forward-focus: input;
+    border-width: input.has-focus ? 3px : 1px;
+    border-color: input.has-focus ? Gilt.cream : Gilt.gold;
+    background: input.has-focus ? Gilt.theatre.well-focus : Gilt.theatre.well;
+    function find(text: string) {
+        if (!App.blocked) {
+            input.text = text;
+            App.type-to-find("");
+            if (text != "") {
+                App.type-to-find(text);
+            }
+        }
+    }
+    view := Rectangle {
+        x: 8px;
+        width: parent.width - 16px;
+        clip: true;
+        if input.text == "": Words {
+            x: 0;
+            width: 100%;
+            text: "Find by name";
+            font-size: 14px * root.zoom;
+            color: Gilt.soft;
+        }
+        input := TextInput {
+            property <length> scroll;
+            x: min(0px, max(parent.width - self.width - 2px, self.scroll));
+            width: max(parent.width - 2px, self.preferred-width);
+            height: 100%;
+            font-family: Gilt.body;
+            font-size: 15px * root.zoom;
+            font-weight: 600;
+            color: Gilt.cream;
+            vertical-alignment: center;
+            selection-background-color: Gilt.gold;
+            selection-foreground-color: Gilt.on-gold;
+            accessible-role: AccessibleRole.none;
+            edited => { root.find(self.text); }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.find("");
+                    root.left();
+                    return accept;
+                }
+                if (event.text == Key.Return || event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                    root.left();
+                    return accept;
+                }
+                reject
+            }
+            // What was typed here is only remembered while typing.
+            changed has-focus => {
+                if (!self.has-focus) {
+                    self.text = "";
+                }
+            }
+            cursor-position-changed(cursor) => {
+                if (cursor.x + self.scroll < 0px) {
+                    self.scroll = -cursor.x;
+                } else if (cursor.x + self.scroll > view.width - 4px) {
+                    self.scroll = view.width - 4px - cursor.x;
+                }
+            }
+        }
+    }
+}
+
 export component DecoRegister inherits Rectangle {
-    property <bool> large: root.height > 760px && root.width > 1300px;
+    property <float> zoom: Gilt.zoom(root.width, root.height);
     property <int> count: App.items.length;
     property <Item> current: App.items[App.selected];
-    property <length> stage: root.large ? 460px : 300px;
+    property <length> stage: clamp(root.width * 0.283, 300px, 460px);
 
     Sunburst {
         width: 100%;
         height: 100%;
     }
 
-    VerticalLayout {
-        x: 0;
-        y: 0;
-        width: 100%;
-        height: 100%;
-        padding-left: root.large ? 28px : 12px;
-        padding-right: self.padding-left;
-        padding-top: root.large ? 18px : 8px;
-        padding-bottom: root.large ? 18px : 8px;
-        spacing: root.large ? 14px : 7px;
-
-        // Marquee: budget on each side of the title, with a row of bulbs for what remains.
-        marquee := Rectangle {
-            height: root.large ? 118px : 72px;
-            Stepped {
-                width: 100%;
-                height: 100%;
-                step: root.large ? 9px : 6px;
-                fill: @linear-gradient(180deg, #2a251b 0%, #15120ef0 100%);
-                stroke-width: 2px;
+    // Typing a name to find it works from every control, and brings the keyboard to the hall. Else a
+    // space in the name would press the button that had it.
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (!event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
+                && App.type-to-find(event.text)) {
+                hall.take-keyboard();
+                return accept;
             }
-            // A failure takes the place of the title, because the foyer is too narrow for it.
-            if App.failed: Words {
-                y: root.large ? 16px : 9px;
-                width: parent.width - (root.large ? 700px : 480px);
-                height: root.large ? 64px : 44px;
-                text: App.message;
-                font-size: root.large ? 20px : 15px;
-                color: Gilt.rose;
-                wrap: word-wrap;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-            if !App.failed: Text {
-                y: root.large ? 16px : 9px;
-                text: "Purchase Priority";
-                font-family: Gilt.display;
-                font-size: root.large ? 50px : 31px;
-                color: Gilt.pale;
-            }
-            for side in 2: VerticalLayout {
-                x: side == 0 ? 30px : parent.width - self.width - 30px;
-                y: root.large ? 20px : 11px;
-                width: root.large ? 300px : 200px;
-                height: root.large ? 64px : 42px;
-                spacing: 2px;
-                accessible-role: AccessibleRole.text;
-                accessible-label: side == 0 ? "Budget " + App.budget : "Remaining " + App.remaining;
-                Words {
-                    text: side == 0 ? "The budget" : "Still to spend";
-                    font-size: root.large ? 18px : 14px;
-                    color: Gilt.soft;
-                    horizontal-alignment: side == 0 ? left : right;
-                }
-                Text {
-                    text: !App.has-budget ? "Not set" : "$" + (side == 0 ? App.budget : App.remaining);
-                    font-family: Gilt.display;
-                    font-size: root.large ? 34px : 20px;
-                    color: Gilt.cream;
-                    horizontal-alignment: side == 0 ? left : right;
-                    accessible-role: AccessibleRole.none;
-                }
-            }
-            bulbs := Rectangle {
-                property <int> total: 41;
-                x: 30px;
-                y: parent.height - (root.large ? 22px : 14px);
-                width: parent.width - 60px;
-                height: 8px;
-                for bulb in self.total: Rectangle {
-                    property <bool> lit: App.has-budget && bulb < round(App.remaining-level * bulbs.total);
-                    x: bulb * (bulbs.width - self.width) / (bulbs.total - 1);
-                    width: root.large ? 9px : 7px;
-                    height: self.width;
-                    border-radius: self.width / 2;
-                    background: self.lit ? #fff3cf : #4a3d22;
-                    drop-shadow-blur: self.lit ? 8px : 0px;
-                    drop-shadow-color: self.lit ? #ffd877 : transparent;
-                }
-            }
+            reject
         }
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            padding-left: 12px * root.zoom * root.zoom;
+            padding-right: self.padding-left;
+            padding-top: 7px * root.zoom * root.zoom;
+            padding-bottom: 6px * root.zoom;
 
-        hall := FocusScope {
-            vertical-stretch: 1;
-            property <length> gap: root.large ? 10px : 6px;
-            property <length> wing: (self.width - root.stage - 60px) / 2;
-            property <int> rows: max(1, floor((self.height + self.gap) / (root.large ? 94px : 67px)));
-            property <length> pitch: (self.height + self.gap) / self.rows;
-            property <int> shown: self.rows * 2;
-            // Rows hold two items, so the first visible index stays even.
-            property <int> last-first: max(0, ceil(root.count / 2) - self.rows) * 2;
-            property <length> wheel;
-            property <int> chosen: App.selected;
-
-            accessible-role: AccessibleRole.list;
-            accessible-label: "Ranked purchases";
-            accessible-item-count: root.count;
-            accessible-delegate-focus: App.selected - App.first;
-
-            function reveal() {
-                if (App.selected < App.first) {
-                    App.first = floor(App.selected / 2) * 2;
-                } else if (App.selected >= App.first + self.shown) {
-                    App.first = (floor(App.selected / 2) - self.rows + 1) * 2;
-                }
-                App.first = clamp(floor(App.first / 2) * 2, 0, self.last-first);
-            }
-            init => {
-                self.reveal();
-                if (!App.blocked) {
-                    self.focus();
-                }
-            }
-            // A reload can leave fewer items than were scrolled past.
-            property <int> count: root.count;
-            changed count => { self.reveal(); }
-            changed shown => { self.reveal(); }
-            changed chosen => { self.reveal(); }
-            property <bool> blocked: App.blocked;
-            changed blocked => {
-                if (!self.blocked) {
-                    self.focus();
-                }
-            }
-
-            key-pressed(event) => {
-                if (event.modifiers.control || event.modifiers.alt) {
-                    return reject;
-                }
-                if (event.text == Key.RightArrow) {
-                    App.select(App.selected + 1);
-                    return accept;
-                }
-                if (event.text == Key.LeftArrow) {
-                    App.select(App.selected - 1);
-                    return accept;
-                }
-                if (event.text == Key.DownArrow) {
-                    App.select(App.selected + 2);
-                    return accept;
-                }
-                if (event.text == Key.UpArrow) {
-                    if (App.selected >= 2) {
-                        App.select(App.selected - 2);
-                    }
-                    return accept;
-                }
-                if (event.text == Key.PageDown) {
-                    App.select(App.selected + self.shown);
-                    return accept;
-                }
-                if (event.text == Key.PageUp) {
-                    App.select(App.selected - self.shown);
-                    return accept;
-                }
-                if (event.text == Key.Home) {
-                    App.select(0);
-                    return accept;
-                }
-                if (event.text == Key.End) {
-                    App.select(root.count - 1);
-                    return accept;
-                }
-                reject
-            }
-
-            TouchArea {
-                scroll-event(event) => {
-                    hall.wheel -= event.delta-y;
-                    if (abs(hall.wheel / 1px) >= 40) {
-                        App.first = clamp(App.first + (hall.wheel > 0px ? 2 : -2), 0, hall.last-first);
-                        hall.wheel = 0px;
-                    }
-                    accept
-                }
-                for slot in clamp(root.count - App.first, 0, hall.shown): Plaque {
-                    property <int> at: App.first + slot;
-                    x: slot.mod(2) == 0 ? 0px : parent.width - self.width;
-                    y: floor(slot / 2) * hall.pitch;
-                    width: hall.wing;
-                    height: hall.pitch - hall.gap;
-                    mirrored: slot.mod(2) == 1;
-                    large: root.large;
-                    item: App.items[self.at];
-                    chosen: self.at == App.selected;
-                    focused: hall.has-focus;
-                    picked => {
-                        hall.focus();
-                        App.select(self.at);
-                    }
-                    accessible-role: AccessibleRole.list-item;
-                    accessible-label: self.item.spoken;
-                    accessible-item-index: self.at;
-                    accessible-item-selectable: true;
-                    accessible-item-selected: self.chosen;
-                    accessible-action-default => { App.select(self.at); }
-                }
-            }
-
-            // The two pilasters carry the position markers for the wings.
-            for side in 2: Pilaster {
-                x: side == 0 ? hall.wing + 4px : parent.width - hall.wing - self.width - 4px;
-                height: 100%;
-                if hall.last-first > 0: Path {
-                    y: 16px + App.first / hall.last-first * (parent.height - 32px - self.height);
-                    width: 20px;
-                    height: 34px;
-                    viewbox-width: 20;
-                    viewbox-height: 34;
-                    commands: "M 10 0 L 20 17 L 10 34 L 0 17 Z";
-                    fill: Gilt.cream;
-                    stroke: Gilt.night;
-                    stroke-width: 1px;
-                }
-                TouchArea {
-                    function jump() {
-                        App.first = round(clamp(self.mouse-y / self.height, 0, 1) * hall.last-first / 2) * 2;
-                    }
-                    pointer-event(event) => {
-                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
-                            self.jump();
-                        }
-                    }
-                    moved => { self.jump(); }
-                }
-            }
-
-            // Centre stage.
-            Rectangle {
-                width: root.stage;
-                height: 100%;
+            // Marquee: budget on each side of the title, with a row of bulbs for what remains.
+            marquee := Rectangle {
+                height: 72px * root.zoom;
                 Stepped {
                     width: 100%;
                     height: 100%;
-                    step: root.large ? 12px : 8px;
-                    fill: @linear-gradient(180deg, Gilt.emerald-light 0%, Gilt.emerald 60%, #081611 100%);
+                    step: 6px * root.zoom;
+                    fill: @linear-gradient(180deg, Gilt.theatre.sign-top 0%, Gilt.theatre.sign-bottom 100%);
                     stroke-width: 2px;
                 }
-                Stepped {
-                    width: parent.width - 12px;
-                    height: parent.height - 12px;
-                    step: root.large ? 12px : 8px;
-                    stroke: #c9a24e70;
+                // A failure takes the place of the title, because the line below is too narrow for it.
+                if App.failed: Words {
+                    y: 8px * root.zoom;
+                    width: parent.width - 480px * root.zoom;
+                    height: 46px * root.zoom;
+                    text: App.message;
+                    font-size: 15px * root.zoom;
+                    color: Gilt.theatre.avoid;
+                    wrap: word-wrap;
+                    max-lines: 3;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
-                if root.count > 0: VerticalLayout {
-                    x: root.large ? 34px : 20px;
-                    y: 0;
-                    width: parent.width - 2 * self.x;
-                    height: 100%;
-                    padding-top: root.large ? 34px : 16px;
-                    padding-bottom: root.large ? 34px : 16px;
-                    spacing: root.large ? 22px : 8px;
-                    HorizontalLayout {
-                        alignment: center;
-                        vertical-stretch: 0;
-                        Crown {
-                            height: root.large ? 190px : 104px;
-                            score: root.current.score;
-                        }
+                if !App.failed: Text {
+                    y: (App.unsaved ? 4px : 9px) * root.zoom;
+                    text: "Purchase Priority";
+                    font-family: Gilt.display;
+                    font-size: (App.unsaved ? 27px : 31px) * root.zoom;
+                    color: Gilt.pale;
+                }
+                if !App.failed && App.unsaved: Spoken {
+                    y: 38px * root.zoom;
+                    text: "Unsaved changes";
+                    font-size: 14px * root.zoom;
+                    color: Gilt.theatre.avoid;
+                }
+                for side in 2: VerticalLayout {
+                    property <string> amount: !App.has-budget ? "Not set" : "$" + (side == 0 ? App.budget : App.remaining);
+                    x: side == 0 ? 30px : parent.width - self.width - 30px;
+                    y: 10px * root.zoom;
+                    width: 200px * root.zoom;
+                    height: 44px * root.zoom;
+                    spacing: 2px;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: (side == 0 ? "Budget " : "Remaining ") + self.amount;
+                    Words {
+                        text: side == 0 ? "The budget" : "Still to spend";
+                        font-size: 14px * root.zoom;
+                        color: Gilt.soft;
+                        horizontal-alignment: side == 0 ? left : right;
                     }
                     Text {
-                        text: root.current.name;
-                        height: root.large ? 80px : 46px;
+                        text: parent.amount;
                         font-family: Gilt.display;
-                        font-size: root.large ? 32px : 19px;
+                        font-size: root.zoom * min(20px, 290px / parent.amount.character-count);
                         color: Gilt.cream;
-                        wrap: word-wrap;
-                        max-lines: 2;
-                        overflow: elide;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                        horizontal-alignment: side == 0 ? left : right;
+                        accessible-role: AccessibleRole.none;
                     }
-                    // Verdict ribbon.
-                    Rectangle {
-                        height: root.large ? 46px : 30px;
-                        property <bool> warm: root.current.verdict == Verdict.buy;
-                        ribbon := Path {
-                            fit: ImageFit.fill;
-                            property <float> w: self.width / 1px;
-                            property <float> h: self.height / 1px;
-                            viewbox-width: self.w;
-                            viewbox-height: self.h;
-                            fill: parent.warm ? Gilt.gold : #12100d;
-                            stroke: root.current.verdict == Verdict.buy || root.current.verdict == Verdict.wait ? Gilt.gold : Gilt.rose;
-                            stroke-width: 1px;
-                            MoveTo { x: 0; y: 1; }
-                            LineTo { x: ribbon.w; y: 1; }
-                            LineTo { x: ribbon.w - 14; y: ribbon.h / 2; }
-                            LineTo { x: ribbon.w; y: ribbon.h - 1; }
-                            LineTo { x: 0; y: ribbon.h - 1; }
-                            LineTo { x: 14; y: ribbon.h / 2; }
-                            Close { }
+                }
+                bulbs := Rectangle {
+                    property <int> total: 41;
+                    property <length> bulb: 7px * root.zoom;
+                    x: 30px;
+                    y: parent.height - 15px * root.zoom;
+                    width: parent.width - 60px;
+                    height: self.bulb;
+                    // Light needs something dark behind it.
+                    if Gilt.light: Rectangle {
+                        width: parent.width + 10px;
+                        height: parent.height + 6px;
+                        border-radius: self.height / 2;
+                        background: Gilt.theatre.bulb-rail;
+                    }
+                    for bulb in self.total: Rectangle {
+                        property <bool> lit: App.has-budget && bulb < round(App.remaining-level * bulbs.total);
+                        x: bulb * (bulbs.width - self.width) / (bulbs.total - 1);
+                        width: bulbs.bulb;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: self.lit ? #fff3cf : Gilt.theatre.bulb-off;
+                        drop-shadow-blur: self.lit ? 8px : 0px;
+                        drop-shadow-color: self.lit ? #ffd877 : transparent;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 16px * root.zoom;
+                padding-right: self.padding-left;
+                Pelmet {
+                    height: 25px * root.zoom;
+                     zoom: root.zoom;
+                }
+            }
+            Rectangle { height: 5px * root.zoom; }
+
+            house := Rectangle {
+                vertical-stretch: 1;
+                hall := FocusScope {
+                    property <length> gap: 6px * root.zoom;
+                    property <length> wing: (self.width - root.stage - 60px) / 2;
+                    property <int> rows: max(1, floor((self.height + self.gap) / (62px * root.zoom)));
+                    property <length> pitch: (self.height + self.gap) / self.rows;
+                    property <int> shown: self.rows * 2;
+                    // Rows hold two items, so the first visible index stays even.
+                    property <int> last-first: max(0, ceil(root.count / 2) - self.rows) * 2;
+                    property <length> wheel;
+                    property <int> chosen: App.selected;
+
+                    accessible-role: AccessibleRole.list;
+                    accessible-label: "Ranked purchases";
+                    accessible-item-count: root.count;
+                    accessible-delegate-focus: App.selected - App.first;
+
+                    function reveal() {
+                        if (App.selected < App.first) {
+                            App.first = floor(App.selected / 2) * 2;
+                        } else if (App.selected >= App.first + self.shown) {
+                            App.first = (floor(App.selected / 2) - self.rows + 1) * 2;
                         }
-                        Spoken {
-                            width: parent.width - 44px;
-                            text: root.current.recommendation + "  ·  " + root.current.budget;
-                            font-size: root.large ? 21px : 15px;
-                            font-weight: 700;
-                            color: parent.warm ? #15120b : Gilt.cream;
+                        App.first = clamp(floor(App.first / 2) * 2, 0, self.last-first);
+                    }
+                    // Not while something is open on top, which needs it.
+                    public function take-keyboard() {
+                        if (!App.blocked) {
+                            self.focus();
+                        }
+                    }
+                    init => {
+                        self.reveal();
+                        self.take-keyboard();
+                    }
+                    // A reload can leave fewer items than were scrolled past.
+                    property <int> count: root.count;
+                    changed count => {
+                        self.reveal();
+                        // The plates on the stage are gone, and one of them may have had the keyboard.
+                        if (self.count == 0) {
+                            self.take-keyboard();
+                        }
+                    }
+                    changed shown => { self.reveal(); }
+                    changed chosen => { self.reveal(); }
+                    property <bool> blocked: App.blocked;
+                    changed blocked => { self.take-keyboard(); }
+
+                    key-pressed(event) => {
+                        if (event.modifiers.control || event.modifiers.alt) {
+                            return reject;
+                        }
+                        if (event.text == Key.RightArrow) {
+                            App.select(App.selected + 1);
+                            return accept;
+                        }
+                        if (event.text == Key.LeftArrow) {
+                            App.select(App.selected - 1);
+                            return accept;
+                        }
+                        if (event.text == Key.DownArrow) {
+                            App.select(App.selected + 2);
+                            return accept;
+                        }
+                        if (event.text == Key.UpArrow) {
+                            if (App.selected >= 2) {
+                                App.select(App.selected - 2);
+                            }
+                            return accept;
+                        }
+                        if (event.text == Key.PageDown) {
+                            App.select(App.selected + self.shown);
+                            return accept;
+                        }
+                        if (event.text == Key.PageUp) {
+                            App.select(App.selected - self.shown);
+                            return accept;
+                        }
+                        if (event.text == Key.Home) {
+                            App.select(0);
+                            return accept;
+                        }
+                        if (event.text == Key.End) {
+                            App.select(root.count - 1);
+                            return accept;
+                        }
+                        reject
+                    }
+
+                    TouchArea {
+                        scroll-event(event) => {
+                            hall.wheel -= event.delta-y;
+                            if (abs(hall.wheel / 1px) >= 40) {
+                                App.first = clamp(App.first + (hall.wheel > 0px ? 2 : -2), 0, hall.last-first);
+                                hall.wheel = 0px;
+                            }
+                            accept
+                        }
+                        for slot in clamp(root.count - App.first, 0, hall.shown): Plaque {
+                            property <int> at: App.first + slot;
+                            x: slot.mod(2) == 0 ? 0px : parent.width - self.width;
+                            y: floor(slot / 2) * hall.pitch;
+                            width: hall.wing;
+                            height: hall.pitch - hall.gap;
+                            mirrored: slot.mod(2) == 1;
+                             zoom: root.zoom;
+                            item: App.items[self.at];
+                            chosen: self.at == App.selected;
+                            focused: hall.has-focus;
+                            picked => {
+                                hall.take-keyboard();
+                                App.select(self.at);
+                            }
+                            accessible-role: AccessibleRole.list-item;
+                            accessible-label: self.item.spoken;
+                            accessible-item-index: self.at;
+                            accessible-item-selectable: true;
+                            accessible-item-selected: self.chosen;
+                            accessible-action-default => { App.select(self.at); }
+                        }
+                    }
+
+                    // The two pilasters carry the position markers for the wings.
+                    for side in 2: Pilaster {
+                        x: side == 0 ? hall.wing + 4px : parent.width - hall.wing - self.width - 4px;
+                        height: 100%;
+                        if hall.last-first > 0: Path {
+                            y: 16px + App.first / hall.last-first * (parent.height - 32px - self.height);
+                            width: 20px;
+                            height: 34px;
+                            viewbox-width: 20;
+                            viewbox-height: 34;
+                            commands: "M 10 0 L 20 17 L 10 34 L 0 17 Z";
+                            fill: Gilt.cream;
+                            stroke: Gilt.night;
+                            stroke-width: 1px;
+                        }
+                        TouchArea {
+                            function jump() {
+                                App.first = round(clamp(self.mouse-y / self.height, 0, 1) * hall.last-first / 2) * 2;
+                            }
+                            pointer-event(event) => {
+                                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                    self.jump();
+                                }
+                            }
+                            moved => { self.jump(); }
+                        }
+                    }
+
+                }
+
+                // Centre stage.
+                stage := Rectangle {
+                    property <bool> grand: root.current.price.character-count > 11;
+                    // The name needs more than two lines in display letters.
+                    property <bool> long: trial.preferred-height > 48px * root.zoom;
+                    // The hall has the keyboard, but no plaque in view can show it.
+                    property <bool> marked: hall.has-focus && (root.count == 0
+                        || App.selected < App.first || App.selected >= App.first + hall.shown);
+                    // What is left for the fan, and the space between everything below it.
+                    property <length> fixed: root.zoom * (273px + (self.grand ? 20px : 0px) + (self.long ? 8px : 0px));
+                    property <length> spare: max(0px, self.height - self.fixed - 74px * root.zoom);
+                    property <length> gap: min(34px * root.zoom, 5px * root.zoom + self.spare * 0.06);
+                    width: root.stage;
+                    height: 100%;
+                    Stepped {
+                        width: 100%;
+                        height: 100%;
+                        step: 8px * root.zoom;
+                        fill: Gilt.stage;
+                        stroke: stage.marked ? Gilt.cream : Gilt.gold;
+                        stroke-width: stage.marked ? 3px : 2px;
+                    }
+                    Stepped {
+                        width: parent.width - 12px;
+                        height: parent.height - 12px;
+                        step: 8px * root.zoom;
+                        stroke: Gilt.gold.with-alpha(44%);
+                    }
+                    trial := Text {
+                        visible: false;
+                        width: parent.width - 40px * root.zoom;
+                        text: root.current.name;
+                        font-family: Gilt.display;
+                        font-size: 19px * root.zoom;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    if root.count > 0: Corner {
+                        x: 15px * root.zoom;
+                        y: 17px * root.zoom;
+                         zoom: root.zoom;
+                        label: "No.";
+                        value: root.current.id;
+                    }
+                    if root.count > 0: Corner {
+                        x: parent.width - self.width - 15px * root.zoom;
+                        y: 17px * root.zoom;
+                         zoom: root.zoom;
+                        label: "Rank";
+                        value: root.current.numeral;
+                        below: "of " + root.count;
+                    }
+                    if root.count > 0: VerticalLayout {
+                        x: 20px * root.zoom;
+                        y: 0;
+                        width: parent.width - 2 * self.x;
+                        height: 100%;
+                        padding-top: 14px * root.zoom;
+                        padding-bottom: 13px * root.zoom;
+                        spacing: stage.gap;
+                        HorizontalLayout {
+                            alignment: center;
+                            vertical-stretch: 0;
+                            Crown {
+                                height: min((stage.width - 40px * root.zoom) / 1.95, 74px * root.zoom + stage.spare * 0.6);
+                                score: root.current.score;
+                            }
+                        }
+                        Text {
+                            text: root.current.name;
+                            height: root.zoom * (stage.long ? 56px : 48px);
+                            // A long name is easier to read, and fits, in plain letters.
+                            font-family: stage.long ? Gilt.body : Gilt.display;
+                            font-weight: stage.long ? 700 : 400;
+                            font-size: root.zoom * (stage.long ? 14px : 19px);
+                            color: Gilt.cream;
+                            wrap: word-wrap;
+                            max-lines: stage.long ? 4 : 2;
+                            overflow: elide;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        // Verdict ribbon.
+                        Rectangle {
+                            height: 27px * root.zoom;
+                            property <bool> warm: root.current.verdict == Verdict.buy;
+                            property <string> text: root.current.recommendation + "  ·  " + root.current.budget;
+                            ribbon := Path {
+                                fit: ImageFit.fill;
+                                property <float> w: self.width / 1px;
+                                property <float> h: self.height / 1px;
+                                viewbox-width: self.w;
+                                viewbox-height: self.h;
+                                fill: parent.warm ? Gilt.theatre.buy : Gilt.night;
+                                stroke: Gilt.gem(root.current.verdict);
+                                stroke-width: parent.warm ? 1px : 2px;
+                                MoveTo { x: 0; y: 1; }
+                                LineTo { x: ribbon.w; y: 1; }
+                                LineTo { x: ribbon.w - 14; y: ribbon.h / 2; }
+                                LineTo { x: ribbon.w; y: ribbon.h - 1; }
+                                LineTo { x: 0; y: ribbon.h - 1; }
+                                LineTo { x: 14; y: ribbon.h / 2; }
+                                Close { }
+                            }
+                            Spoken {
+                                width: parent.width - 44px;
+                                text: parent.text;
+                                font-size: min(15px * root.zoom, self.width * 1.9 / parent.text.character-count);
+                                font-weight: 700;
+                                color: parent.warm ? Gilt.on-gold : Gilt.cream;
+                                horizontal-alignment: center;
+                            }
+                        }
+                        if stage.grand: Spoken {
+                            height: 15px * root.zoom;
+                            text: "Price  " + root.current.price;
+                            font-size: 15px * root.zoom;
+                            color: Gilt.cream;
                             horizontal-alignment: center;
                         }
-                    }
-                    HorizontalLayout {
-                        vertical-stretch: 0;
-                        spacing: 4px;
-                        Fact { label: "Price"; value: root.current.price; large: root.large; }
-                        Fact { label: "Needed"; value: root.current.needed; large: root.large; }
-                        Fact { label: "Added"; value: root.current.added; large: root.large; }
-                    }
-                    VerticalLayout {
-                        vertical-stretch: 0;
-                        spacing: root.large ? 14px : 6px;
-                        for row in [
-                            { label: "Necessity", value: root.current.necessity },
-                            { label: "Urgency", value: root.current.urgency },
-                            { label: "Want", value: root.current.want },
-                        ]: HorizontalLayout {
-                            accessible-role: AccessibleRole.text;
-                            accessible-label: row.label + " " + row.value + " of 5";
-                            Words {
-                                text: row.label;
-                                horizontal-stretch: 1;
-                                font-size: root.large ? 20px : 15px;
-                                vertical-alignment: center;
+                        HorizontalLayout {
+                            vertical-stretch: 0;
+                            spacing: 4px;
+                            if !stage.grand: Fact { label: "Price"; value: root.current.price; zoom: root.zoom; }
+                            Fact { label: "Needed"; value: root.current.needed; zoom: root.zoom; }
+                            Fact { label: "Added"; value: root.current.added; zoom: root.zoom; }
+                        }
+                        VerticalLayout {
+                            vertical-stretch: 0;
+                            spacing: min(20px * root.zoom, 3px * root.zoom + stage.spare * 0.04);
+                            for row in [
+                                { label: "Necessity", value: root.current.necessity },
+                                { label: "Urgency", value: root.current.urgency },
+                                { label: "Want", value: root.current.want },
+                            ]: HorizontalLayout {
+                                accessible-role: AccessibleRole.text;
+                                accessible-label: row.label + " " + row.value + " of 5";
+                                Words {
+                                    text: row.label;
+                                    horizontal-stretch: 1;
+                                    font-size: 15px * root.zoom;
+                                    vertical-alignment: center;
+                                }
+                                Lozenges { value: row.value; size: 16px * root.zoom; }
                             }
-                            Lozenges { value: row.value; size: root.large ? 26px : 17px; }
+                        }
+                        Spoken {
+                            text: root.current.reason;
+                            font-size: 13px * root.zoom;
+                            color: Gilt.soft;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            vertical-stretch: 1;
+                        }
+                        // The footlights: what can be done with the featured item.
+                        HorizontalLayout {
+                            height: 26px * root.zoom;
+                            vertical-stretch: 0;
+                            spacing: 4px * root.zoom;
+                            Plate { horizontal-stretch: 1; text-size: 13px * root.zoom; text: "Edit"; keys: "Ctrl+E"; clicked => { App.edit(); } }
+                            Plate { horizontal-stretch: 1; text-size: 13px * root.zoom; text: "Score"; label: "Score details"; clicked => { App.score-details(); } }
+                            Plate { horizontal-stretch: 1; text-size: 13px * root.zoom; text: "Link"; label: "Open link"; clicked => { App.open-link(); } }
+                            Plate { horizontal-stretch: 1; text-size: 13px * root.zoom; text: "Remove"; clicked => { App.remove(); } }
                         }
                     }
-                    Spoken {
-                        text: root.current.reason;
-                        font-size: root.large ? 18px : 13px;
-                        color: Gilt.soft;
-                        wrap: word-wrap;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        vertical-stretch: 1;
+                    if root.count == 0: VerticalLayout {
+                        width: parent.width - 60px;
+                        alignment: center;
+                        spacing: 14px * root.zoom;
+                        Spoken {
+                            text: "The stage is bare";
+                            font-family: Gilt.display;
+                            font-weight: 400;
+                            font-size: 24px * root.zoom;
+                            color: Gilt.pale;
+                            horizontal-alignment: center;
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            Lozenges { value: 5; size: 10px * root.zoom; }
+                        }
+                        Spoken {
+                            text: "No purchases yet. Press Ctrl+N, or take the ticket below, to add the first one.";
+                            font-size: 17px * root.zoom;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                            color: Gilt.cream;
+                        }
                     }
                 }
-                if root.count == 0: Spoken {
-                    width: parent.width - 60px;
-                    text: "No purchases yet.\nPress Ctrl+N to add your first purchase.";
-                    font-size: 20px;
-                    wrap: word-wrap;
-                    horizontal-alignment: center;
-                    color: Gilt.cream;
+            }
+            Rectangle { height: 6px * root.zoom; }
+
+            // Box office: the ticket for a new purchase in the middle, the ledger on its left, and the
+            // usher and the rest of the house on its right.
+            foyer := Rectangle {
+                height: 32px * root.zoom;
+                // The same room on both sides keeps the ticket in the middle.
+                property <length> side: (self.width - ticket.width) / 2 - 10px * root.zoom;
+                HorizontalLayout {
+                    x: 0;
+                    width: foyer.side;
+                    spacing: 6px * root.zoom;
+                    Plate { horizontal-stretch: 1; text-size: 14px * root.zoom; text: "Save"; keys: "Ctrl+S"; polished: App.unsaved; clicked => { App.save(); } }
+                    Plate { horizontal-stretch: 1; text-size: 14px * root.zoom; text: "Reload"; clicked => { App.reload(); } }
+                    Plate { horizontal-stretch: 1; text-size: 14px * root.zoom; text: "Export CSV"; clicked => { App.export-csv(); } }
+                    Plate { horizontal-stretch: 1; text-size: 14px * root.zoom; text: "Restore CSV"; clicked => { App.restore-csv(); } }
+                }
+                ticket := Ticket { height: 100%; text-size: 16px * root.zoom; text: "Add a purchase"; keys: "Ctrl+N"; clicked => { App.open-add(); } }
+                HorizontalLayout {
+                    x: parent.width - self.width;
+                    width: foyer.side;
+                    spacing: 6px * root.zoom;
+                    Usher { zoom: root.zoom; left => { hall.take-keyboard(); } }
+                    Plate { text-size: 14px * root.zoom; text: "Settings"; clicked => { App.settings(); } }
+                    Plate {
+                        text-size: 14px * root.zoom;
+                        text: "About";
+                        keys: "F1";
+                        clicked => {
+                            if (!App.blocked) {
+                                App.page = Page.about;
+                            }
+                        }
+                    }
+                    Plate {
+                        text-size: 14px * root.zoom;
+                        text: "Menu";
+                        keys: "F10";
+                        clicked => {
+                            if (!App.blocked) {
+                                App.sheet = Sheet.menu;
+                            }
+                        }
+                    }
                 }
             }
-        }
-
-        // Foyer: actions in the middle, notices at the sides.
-        HorizontalLayout {
-            height: root.large ? 42px : 34px;
-            spacing: 10px;
-            Spoken {
-                horizontal-stretch: 1;
-                preferred-width: 1px;
-                text: App.message;
-                // A failure is shown in full above, so here it is only read out.
-                color: App.failed ? transparent : Gilt.soft;
-                font-size: root.large ? 17px : 13px;
-                wrap: word-wrap;
-                max-lines: 2;
-                vertical-alignment: center;
-                accessible-live-region: AccessibleLiveness.polite;
-            }
-            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; primary: true; text: "Add a purchase"; keys: "Ctrl+N"; clicked => { App.open-add(); } }
-            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Sort"; clicked => { App.sheet = Sheet.sort; } }
-            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Settings"; clicked => { App.settings(); } }
-            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "Menu"; keys: "F10"; clicked => { App.sheet = Sheet.menu; } }
-            ArrowButton { height: parent.height; text-size: root.large ? 19px : 16px; text: "About"; keys: "F1"; clicked => { App.page = Page.about; } }
-            Words {
-                horizontal-stretch: 1;
-                preferred-width: 1px;
-                text: (App.unsaved ? "Unsaved, " : "") + (root.count == 0 ? 0 : App.selected + 1) + " of " + root.count + (root.large ? ", as of " + App.as-of : "");
-                color: Gilt.soft;
-                font-size: root.large ? 17px : 14px;
-                horizontal-alignment: right;
-                vertical-alignment: center;
+            Rectangle { height: 5px * root.zoom; }
+            HorizontalLayout {
+                height: 15px * root.zoom;
+                spacing: 20px;
+                Spoken {
+                    horizontal-stretch: 1;
+                    preferred-width: 1px;
+                    text: App.message;
+                    // A failure is shown in full above, so here it is only read out.
+                    color: App.failed ? transparent : Gilt.pale;
+                    font-size: 13px * root.zoom;
+                    vertical-alignment: center;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+                Spoken {
+                    text: App.status;
+                    color: App.unsaved ? Gilt.theatre.avoid : Gilt.soft;
+                    font-size: 13px * root.zoom;
+                    vertical-alignment: center;
+                }
             }
         }
     }
