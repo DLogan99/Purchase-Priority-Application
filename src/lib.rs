@@ -8,6 +8,7 @@ pub mod files;
 pub mod integration;
 #[cfg(target_os = "linux")]
 pub mod local_date;
+pub mod rating_labels;
 pub mod session;
 
 pub mod comparison;

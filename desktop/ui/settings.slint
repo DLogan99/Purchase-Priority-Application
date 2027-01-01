@@ -284,10 +284,11 @@ export component SettingsSheet inherits FocusScope {
                 Rectangle { height: 4px; }
                 SectionTitle { text: "Desktop"; }
                 DialogButton {
+                    takes-focus: true;
                     text: "Install desktop icon";
-                    enabled: false;
+                    clicked => { Prefs.install-icon(); }
                 }
-                Hint { text: "Not available in the preview. It would replace the icon of the released application."; }
+                Hint { text: "Adds Purchase Priority to your application menu. Install it again if you move the app."; }
             }
             VerticalLayout {
                 horizontal-stretch: 1;

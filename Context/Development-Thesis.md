@@ -4,6 +4,7 @@ Build the Purchase Priority Application in Rust. Favor simple, readable code and
 
 ## Dependencies
 
+- The library in `src/` has no dependencies, and CI checks that. Only the desktop app in `desktop/` uses crates, mainly Slint.
 - Start with the Rust standard library and a single crate where practical.
 - Add a dependency when implementing and maintaining the equivalent ourselves would introduce disproportionate risk or effort. Security-sensitive and complex standards-based features are strong candidates.
 - Before adding a crate, check its maintenance, license, transitive dependencies, and whether existing code already meets the need. Explain the choice in review.

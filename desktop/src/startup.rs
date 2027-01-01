@@ -63,7 +63,7 @@ pub fn run(app: fn(Option<String>) -> Result<Outcome, slint::PlatformError>) -> 
         env::remove_var(LIBRARIES);
     }
     std::panic::set_hook(Box::new(|panic| {
-        eprintln!("ppa-slint: {panic}");
+        eprintln!("ppa-desktop: {panic}");
         explain(&panic.to_string());
     }));
     match select(renderer).and_then(|()| app(message)) {
@@ -114,7 +114,7 @@ pub fn started() {
     tell(&[WORKS]);
     let chosen = CHOSEN.get().filter(|name| !name.is_empty()).cloned();
     eprintln!(
-        "ppa-slint {}: session {}, window system {}, renderer {}",
+        "ppa-desktop {}: session {}, window system {}, renderer {}",
         env!("CARGO_PKG_VERSION"),
         env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into()),
         if has_wayland() { "wayland" } else { "x11" },
@@ -158,7 +158,7 @@ fn watch() -> ExitCode {
             End::Stopped(error) => (true, error),
         };
         eprintln!(
-            "ppa-slint: {} with {} on {}: {error}",
+            "ppa-desktop: {} with {} on {}: {error}",
             if stopped { "stopped" } else { "could not run" },
             renderer.unwrap_or("the chosen renderer"),
             if wayland { "wayland" } else { "x11" },
@@ -175,7 +175,7 @@ fn watch() -> ExitCode {
     let program = env::var_os("APPIMAGE")
         .map(PathBuf::from)
         .or_else(|| env::current_exe().ok())
-        .unwrap_or_else(|| "ppa-slint".into());
+        .unwrap_or_else(|| "ppa-desktop".into());
     let message = format!(
         "{title}\n{problem}\n\nPurchases that were already saved are safe.\n\n\
          If this happens again, start it from a terminal with the software renderer:\n\
@@ -298,7 +298,7 @@ fn spare_keyboard_libraries(wayland: bool) -> Option<impl AsRef<OsStr>> {
 /// Slint cannot open any window, so ask the desktop to show the message.
 fn notify(message: &str) {
     let (title, details) = message.split_once('\n').unwrap_or((message, ""));
-    eprintln!("ppa-slint: {message}");
+    eprintln!("ppa-desktop: {message}");
     let tools: [(&str, &[&str]); 3] = [
         (
             "zenity",

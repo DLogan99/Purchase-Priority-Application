@@ -28,13 +28,13 @@ add_form() {
 
 # Put the register through the awk program $1 and load it.
 change_register() {
-  awk -F '\t' -v OFS='\t' "$1" "$tmpdir/before" >"$preview"
+  awk -F '\t' -v OFS='\t' "$1" "$tmpdir/before" >"$register"
   keys ctrl+r
 }
 
 # The screens of this style in every scheme.
 own_screens() {
-  cp "$preview" "$tmpdir/before"
+  cp "$register" "$tmpdir/before"
   for scheme in "${schemes[@]}"; do
     change_register "/^appearance/ { \$3 = \"$scheme\" } { print }"
     # The shared script already takes these in the small window.
@@ -60,7 +60,7 @@ own_screens() {
 # What the hall looks like with unusual registers, and with changes that are not saved.
 hall_states() {
   local lock name
-  lock="$(dirname "$preview")/.state.ppa.lock"
+  lock="$(dirname "$register")/.state.ppa.lock"
   name="Professional noise-cancelling wireless over-ear headphones with a charging case%2C two cables and a three year warranty"
   change_register "/^purchase\t2\t/ { \$3 = \"$name\"; \$11 = \"18446744073709551615\" } { print }"
   keys Home Right Right

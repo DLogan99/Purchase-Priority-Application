@@ -4,38 +4,18 @@ resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
+license = "MIT"
 
 [package]
 name = "purchase-priority"
 version.workspace = true
+license.workspace = true
 edition = "2021"
-autobins = false
-default-run = "ppa-desktop"
 publish = false
-
-[[bin]]
-name = "ppa-desktop"
-path = "src/bin/ppa-desktop.rs"
-
-[[bin]]
-name = "purchase-priority"
-path = "src/main.rs"
-
-[[test]]
-name = "gtk_keyboard"
-path = "tests/gtk_keyboard.rs"
-harness = false
 
 [dependencies]
 
-# Newer Rust rejects three harmless expressions in the GTK code, which stays as it is until it is
-# removed. Delete this with it.
-[lints.rust]
-dangerous_implicit_autorefs = "warn"
-
-# For the Slint preview only, so the GTK build keeps its settings.
-[profile.preview]
-inherits = "release"
+[profile.release]
 strip = true
 lto = "thin"
 codegen-units = 4

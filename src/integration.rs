@@ -115,13 +115,6 @@ fn write_managed(path: &Path, contents: &str, previous: Option<&str>) -> Result<
 }
 
 /// Install only after the user chooses the action in Settings.
-///
-/// Step 4: call this from "Install desktop icon". On success say "Desktop icon installed" /
-/// "Launch Purchase Priority from your application menu. Your desktop may need a moment to
-/// refresh."; show an error under the title "Desktop icon installation failed".
-///
-/// Until the swap (step 8), the preview must not call this: it would replace the released app's
-/// launcher. Show the action as unavailable there.
 pub fn install() -> Result<(), String> {
     let executable = match env::var_os("APPIMAGE").filter(|v| !v.is_empty()) {
         Some(path) => PathBuf::from(path),

@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2034,SC2154
 # What the screenshots need to know about Reactor. capture-slint-screenshots.sh reads this file and
-# provides keys, write, shoot, case and preview.
+# provides keys, write, shoot, case and register.
 
 saved_style=reactor
 # The names in the register file. Most screenshots use the first one.
@@ -23,7 +23,7 @@ add_form() {
   shoot "$1-sorted"
   # The Edit form and the About screen in every scheme, with two dials turned.
   for scheme in "${schemes[@]}"; do
-    sed -i "s/^appearance\t.*/appearance\t$saved_style\t$scheme/" "$preview"
+    sed -i "s/^appearance\t.*/appearance\t$saved_style\t$scheme/" "$register"
     keys ctrl+r
     keys ctrl+e
     keys Tab Tab Tab Tab Tab Tab Tab Tab 2 Tab 4
@@ -37,7 +37,7 @@ add_form() {
     shoot "$1-$scheme-about"
     keys Escape
   done
-  sed -i "s/^appearance\t.*/appearance\t$saved_style\t${schemes[0]}/" "$preview"
+  sed -i "s/^appearance\t.*/appearance\t$saved_style\t${schemes[0]}/" "$register"
   keys ctrl+r
   # The caller closes the form.
   keys ctrl+n
