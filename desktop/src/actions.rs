@@ -76,7 +76,7 @@ pub fn connect(window: &AppWindow, mut session: Session) {
     });
     view::set_names(&window.global::<Draft>(), &window.global::<Prefs>());
     show(window, &mut desk.borrow_mut());
-    say(window, &format!("{count} items loaded."));
+    say(window, &format!("{} loaded.", items(count)));
 
     // Callbacks hold a weak handle so that the window can close.
     let run = {
@@ -144,7 +144,9 @@ pub fn connect(window: &AppWindow, mut session: Session) {
                 let desk = &mut *desk.borrow_mut();
                 select_shown(&window, desk);
                 desk.session.sort_by(column);
-                show(&window, desk);
+                if show(&window, desk) {
+                    say(&window, &sorted(&desk.session, column));
+                }
             }
         }
     });
@@ -201,8 +203,53 @@ pub fn connect(window: &AppWindow, mut session: Session) {
 /// The line that reports the last action.
 fn say(window: &AppWindow, text: &str) {
     let app = window.global::<App>();
-    app.set_message(text.into());
+    app.set_message(again(&app.get_message(), text));
     app.set_failed(false);
+}
+
+/// Like [`say`], for an action that failed.
+fn say_failed(window: &AppWindow, text: &str) {
+    let app = window.global::<App>();
+    app.set_message(text.into());
+    app.set_failed(true);
+}
+
+/// `text`, to show in place of `shown`. Screen readers only announce a text that changes, so the
+/// same one again gets a space at the end. Not for centred text, which would move.
+fn again(shown: &str, text: &str) -> SharedString {
+    if !text.is_empty() && shown == text {
+        format!("{text} ").into()
+    } else {
+        text.into()
+    }
+}
+
+/// The order that the register now has, such as "Sorted by score, highest first."
+fn sorted(session: &Session, column: Column) -> String {
+    let down = session.heading(column).contains('↓');
+    let (name, up_order, down_order) = match column {
+        Column::Id => ("ID", "lowest first", "highest first"),
+        Column::Item => ("item", "A to Z", "Z to A"),
+        Column::Recommendation => ("recommendation", "A to Z", "Z to A"),
+        Column::Added => ("date added", "oldest first", "newest first"),
+        Column::Cost => (
+            "cost",
+            "unknown first, then lowest",
+            "highest first, then unknown",
+        ),
+        Column::Needed => (
+            "time needed",
+            "any time first, then soonest",
+            "latest first, then any time",
+        ),
+        Column::Necessity => ("necessity", "lowest first", "highest first"),
+        Column::Urgency => ("urgency", "lowest first", "highest first"),
+        Column::Want => ("want", "lowest first", "highest first"),
+        Column::Score => ("score", "lowest first", "highest first"),
+        Column::Budget => ("budget", "shortfalls first", "shortfalls last"),
+    };
+    let order = if down { down_order } else { up_order };
+    format!("Sorted by {name}, {order}.")
 }
 
 fn open_ask(window: &AppWindow, title: &str, text: &str, answers: &[&str]) {
@@ -227,9 +274,7 @@ fn just_asked() -> bool {
 /// Show a message. It never takes the place of a question that is still open.
 fn message(window: &AppWindow, title: &str, text: &str) {
     if window.global::<Ask>().get_open() {
-        let app = window.global::<App>();
-        app.set_message(format!("{title}: {text}").into());
-        app.set_failed(true);
+        say_failed(window, &format!("{title}: {text}"));
     } else {
         open_ask(window, title, text, &["OK"]);
     }
@@ -297,10 +342,14 @@ fn select_shown(window: &AppWindow, desk: &mut Desk) {
     desk.session.select(desk.view.rows.get(index).map(|r| r.id));
 }
 
-fn show(window: &AppWindow, desk: &mut Desk) {
+/// Show the register as it is now. Returns false, after a message, if it cannot be calculated.
+fn show(window: &AppWindow, desk: &mut Desk) -> bool {
     match desk.session.view() {
         Ok(view) => desk.view = view,
-        Err(error) => return message(window, "Calculation error", &error),
+        Err(error) => {
+            message(window, "Calculation error", &error);
+            return false;
+        }
     }
     let app = window.global::<App>();
     // There is always a selected item, unless the register is empty. After a removal it is the one
@@ -308,6 +357,7 @@ fn show(window: &AppWindow, desk: &mut Desk) {
     let last = desk.view.rows.len().saturating_sub(1);
     let index = desk.view.selected.unwrap_or(app.get_selected() as usize);
     view::show_register(&app, &desk.session, &desk.view, index.min(last));
+    true
 }
 
 /// Save everything and show the result. On failure the changes stay and can be saved again.
@@ -320,9 +370,12 @@ fn save(window: &AppWindow, desk: &mut Desk, done: &str) -> bool {
             true
         }
         Err(error) => {
-            let app = window.global::<App>();
-            app.set_message("Not saved. Your changes are kept: press Ctrl+S to try again.".into());
-            app.set_failed(true);
+            let notice = if desk.session.dirty() {
+                "Not saved. Your changes are kept: press Ctrl+S to try again."
+            } else {
+                "Not saved. There were no changes to save."
+            };
+            say_failed(window, notice);
             message(window, "Save failed", &error);
             false
         }
@@ -505,7 +558,7 @@ fn submit_settings(window: &AppWindow, desk: &mut Desk) {
                 say(window, "No settings were changed.");
             }
         }
-        Err(error) => prefs.set_error(error.into()),
+        Err(error) => prefs.set_error(again(&prefs.get_error(), &error)),
     }
 }
 
