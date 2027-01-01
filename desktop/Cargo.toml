@@ -1,6 +1,7 @@
 [package]
 name = "ppa-desktop"
 version.workspace = true
+license.workspace = true
 edition = "2021"
 rust-version = "1.95"
 publish = false
