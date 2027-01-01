@@ -89,6 +89,8 @@ component SwitchGroup inherits Rectangle {
 // One key for every value to sort the rods by. The headings are shown as they come, with the
 // direction and the priority at the end.
 component OrderBank inherits Bank {
+    // With the mouse. From the keyboard, the next key can then reverse the order.
+    callback clicked();
     in property <bool> large;
     property <length> head: root.large ? 24px : 18px;
     property <length> pitch: min(46px, (root.height - root.head + 2px) / root.count);
@@ -126,7 +128,12 @@ component OrderBank inherits Bank {
                 color: Steel.tone.bright;
             }
         }
-        touch := TouchArea { clicked => { root.press(i); } }
+        touch := TouchArea {
+            clicked => {
+                root.press(i);
+                root.clicked();
+            }
+        }
     }
     // After the keys, because the focus that screen readers follow is a place in this list.
     Label {
@@ -520,6 +527,11 @@ export component ReactorRegister inherits Rectangle {
                         width: root.order;
                         height: parent.height - 34px;
                         large: root.large;
+                        clicked => {
+                            if (!App.blocked) {
+                                bank.focus();
+                            }
+                        }
                     }
                     bank := FocusScope {
                         x: root.order + 18px;

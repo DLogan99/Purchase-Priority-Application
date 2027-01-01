@@ -144,7 +144,11 @@ impl Column {
             Self::Urgency => a.ratings[1].cmp(&b.ratings[1]),
             Self::Want => a.ratings[2].cmp(&b.ratings[2]),
             Self::Score => a.score.cmp(&b.score),
-            Self::Budget => a.budget_text().cmp(&b.budget_text()),
+            // Shortfalls by amount, before everything else.
+            Self::Budget => {
+                let key = |row: &Row| (row.shortfall().unwrap_or(u64::MAX), row.budget_text());
+                key(a).cmp(&key(b))
+            }
         }
     }
 }
@@ -205,6 +209,15 @@ impl Row {
     pub fn needed_text(&self) -> String {
         self.days_until_needed
             .map_or_else(|| "None".into(), |days| format!("{days}d"))
+    }
+
+    fn shortfall(&self) -> Option<u64> {
+        match self.decision {
+            Some(BudgetDecision::DeferredInsufficientFunds {
+                shortfall_cents, ..
+            }) => Some(shortfall_cents),
+            _ => None,
+        }
     }
 
     pub fn budget_text(&self) -> String {
@@ -467,6 +480,27 @@ impl Session {
         self.state.revision = storage::save(&self.path, &self.state)?;
         self.dirty = false;
         Ok(())
+    }
+
+    /// What to do after a failed save if another program changed, damaged or deleted the file,
+    /// because then saving again cannot work.
+    pub fn save_advice(&self) -> Option<&'static str> {
+        const UNREADABLE: &str =
+            "The register can no longer be read: use Export CSV to keep your items.";
+        match fs::symlink_metadata(&self.path) {
+            // Opening a pipe would wait forever, and saving never follows a link.
+            Ok(file) if !file.is_file() => return Some(UNREADABLE),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                // At revision 0 it was never saved.
+                return (self.state.revision != 0).then_some("The register was deleted: use Export CSV, then reopen the app and use Restore CSV.");
+            }
+            _ => {}
+        }
+        match storage::load(&self.path) {
+            Err(_) => Some(UNREADABLE),
+            Ok(saved) if saved.revision != self.state.revision => Some("Another program changed the register: use Reload, or Export CSV first to keep your changes."),
+            Ok(_) => None,
+        }
     }
 
     /// Go back to the file, dropping unsaved changes. On failure nothing changes.

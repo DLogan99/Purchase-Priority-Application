@@ -506,7 +506,13 @@ export component DecoRegister inherits Rectangle {
                     changed shown => { self.reveal(); }
                     changed chosen => { self.reveal(); }
                     property <bool> blocked: App.blocked;
-                    changed blocked => { self.take-keyboard(); }
+                    changed blocked => {
+                        if (!self.blocked) {
+                            self.take-keyboard();
+                            // The selected item can be scrolled out of sight.
+                            self.reveal();
+                        }
+                    }
 
                     key-pressed(event) => {
                         if (event.modifiers.control || event.modifiers.alt) {
