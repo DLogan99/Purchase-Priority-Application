@@ -126,7 +126,13 @@ stop_group() {
 # anything is stopped here, and the app must not have crashed.
 weston_crashed() {
   local status=0
-  [[ -n "$compositor" ]] && ! kill -0 "$compositor" 2>/dev/null || return 1
+  [[ -n "$compositor" ]] || return 1
+  # Writing its core dump takes a moment.
+  for try in {1..30}; do
+    kill -0 "$compositor" 2>/dev/null || break
+    sleep 0.1
+  done
+  if kill -0 "$compositor" 2>/dev/null; then return 1; fi
   wait "$compositor" 2>/dev/null || status=$?
   # Killed by an illegal instruction, trap, abort, bus error, arithmetic error or segmentation fault.
   [[ "$status" =~ ^(132|133|134|135|136|139)$ ]] && ! grep -q "It crashed" "$log"
