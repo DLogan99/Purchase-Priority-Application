@@ -37,6 +37,8 @@ jobs:
           sudo apt-get install -y libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1 desktop-file-utils patchelf \
             xvfb xdotool imagemagick libgl1-mesa-dri libegl1 libgl1 weston
           wait "$build"
+      - name: Install cargo-about
+        run: cargo install --locked --version 0.9.3 --features cli cargo-about
       - name: Bundle offline AppImage
         run: bash packaging/slint-appimage.sh target/preview/ppa-slint dist/preview
       - name: Capture screens and start-up without a network

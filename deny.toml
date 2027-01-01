@@ -1,0 +1,37 @@
+# Dependency checks for the app (#102), run by .github/workflows/dependencies.yml.
+# A known vulnerability, a licence not listed here or a crate from an unknown source fails.
+[graph]
+targets = ["x86_64-unknown-linux-gnu"]
+exclude-dev = true
+
+[advisories]
+# Unmaintained crates come in through Slint, AccessKit and winit. The workflow passes
+# `--warn unmaintained`, so they are reported without failing.
+unmaintained = "all"
+# Unsound code in any crate, not only direct dependencies, fails.
+unsound = "all"
+ignore = []
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unlicense",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "LicenseRef-Slint-Royalty-free-2.0",
+]
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

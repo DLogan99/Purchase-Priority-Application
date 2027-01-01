@@ -25,14 +25,33 @@ SUMS
 )
 chmod +x "$work/linuxdeploy"
 
-# The font licences must travel with the fonts embedded in the binary.
+# PPA's licence, and the notices of everything built into the binary, travel with it.
+# The notices need cargo-about (see the workflow) and fail on a licence not in about.toml.
+doc="$appdir/usr/share/doc/ppa-slint"
+install -Dm644 "$root/LICENSE" "$doc/LICENSE"
+# cargo-about only warns when a licence text is missing, such as after a checksum in about.toml goes
+# stale, so a warning stops the build too.
+(cd "$root" && cargo about generate --locked --config about.toml --manifest-path desktop/Cargo.toml \
+  --output-file "$out/THIRD-PARTY-NOTICES.html" about.hbs) 2>"$work/about.log" || { cat "$work/about.log" >&2; exit 1; }
+cat "$work/about.log" >&2
+if grep -q WARN "$work/about.log"; then echo "the licence notices are incomplete" >&2; exit 1; fi
+install -Dm644 "$out/THIRD-PARTY-NOTICES.html" "$doc/THIRD-PARTY-NOTICES.html"
 for licence in "$root"/desktop/fonts/*/OFL.txt; do
-  install -Dm644 "$licence" "$appdir/usr/share/doc/ppa-slint/$(basename "$(dirname "$licence")")-OFL.txt"
+  install -Dm644 "$licence" "$doc/$(basename "$(dirname "$licence")")-OFL.txt"
 done
 
 export APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64
 "$work/linuxdeploy" --appdir "$appdir" --executable "$binary" \
   --desktop-file "$work/$id.desktop" --icon-file "$work/$id.svg"
+
+# Every library that linuxdeploy bundled keeps its Debian copyright file.
+for library in "$appdir"/usr/lib/*.so*; do
+  [ -f "$library" ] || continue
+  name="$(basename "$library")"
+  owner="$(dpkg -S "*/$name" | head -n 1)" || { echo "no package owns $name" >&2; exit 1; }
+  package="${owner%%:*}"
+  install -Dm644 "/usr/share/doc/$package/copyright" "$appdir/usr/share/doc/$package/copyright"
+done
 
 # Slint loads the keyboard libraries at run time. The system's own copies match its keyboard data,
 # so these are kept out of the search path. The app uses them only if the system has none.
