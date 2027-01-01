@@ -40,7 +40,7 @@ export component MenuSheet inherits Board {
             { text: "Edit", keys: "Ctrl+E" }, { text: "Export CSV" }, { text: "Settings" },
             { text: "Remove" }, { text: "Restore CSV" }, { text: "About", keys: "F1" },
             { text: "Score details" }, { text: "Reload", keys: "Ctrl+R" }, { text: "Close", keys: "Esc" },
-            { text: "Open link" },
+            { text: "Open link" }, { text: "Search", keys: "Ctrl+F" },
         ];
         escaped => { App.sheet = Sheet.none; }
         chosen(index) => {
@@ -69,6 +69,8 @@ export component MenuSheet inherits Board {
                 App.reload();
             } else if (index == 12) {
                 App.open-link();
+            } else if (index == 13) {
+                App.open-search();
             }
         }
     }

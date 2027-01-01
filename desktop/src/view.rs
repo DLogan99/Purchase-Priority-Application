@@ -1,16 +1,17 @@
 //! Turns the library's values into what the window shows, and its forms back into entries.
 
-use crate::{App, Category, Draft, Explain, Fact, Item, Part, Prefs, Scheme, Style, Verdict};
+use crate::{App, Category, Draft, Explain, Fact, Item, Part, Prefs, Scheme, Spot, Style, Verdict};
 use purchase_priority::{
     budget::BudgetDecision,
     comparison::OwnedImpact,
     preferences::{Appearance, ColorScheme, UiStyle},
     ranking::{Recommendation, NECESSITY_CATEGORIES, WANT_CATEGORIES},
     rating_labels,
+    search::{Level, Match},
     session::{self, money, plural, Column, Details, Form, Row, Session, Settings, View},
 };
 use slint::{Model, ModelRc, SharedString, VecModel};
-use std::cmp::Reverse;
+use std::{cmp::Reverse, mem};
 
 const DELAY: [&str; 6] = [
     "No consequence",
@@ -91,6 +92,23 @@ fn ranks(rows: &[Row]) -> Vec<usize> {
     ranks
 }
 
+/// A row that the window lists.
+#[derive(Clone, Copy)]
+pub struct Shown {
+    /// Its position in the view.
+    pub row: usize,
+    /// How the search found it. None while nothing is searched.
+    pub found: Option<Match>,
+}
+
+/// `group` is the name of the level, for the first item of each one.
+fn spoken(text: &str, found: Option<Match>, group: Option<&str>) -> SharedString {
+    let group = group.map_or(String::new(), |name| format!("{name}: "));
+    let link = found.filter(|f| f.by_link);
+    let link = link.map_or("", |_| ", found in its product link");
+    format!("{group}{text}{link}").into()
+}
+
 fn item(row: &Row, rank: usize, total: usize) -> Item {
     let price = row
         .price_cents
@@ -134,11 +152,52 @@ fn item(row: &Row, rank: usize, total: usize) -> Item {
         want: row.ratings[2].into(),
         score: row.score.try_into().unwrap_or(i32::MAX),
         level: row.level,
+        place: 0,
+        found: -1,
+        by_link: false,
     }
 }
 
-/// Show the whole register. `selected` is a position in the view.
-pub fn show_register(app: &App, session: &Session, view: &View, selected: usize) {
+/// List some of the rows. `selected` is a position in `shown`.
+pub fn show_items(app: &App, view: &View, shown: &[Shown], selected: usize) {
+    let total = view.rows.len();
+    let ranks = ranks(&view.rows);
+    let mut spots: Vec<Spot> = view
+        .rows
+        .iter()
+        .map(|row| Spot {
+            verdict: verdict(row.recommendation),
+            item: -1,
+        })
+        .collect();
+    let mut level = None;
+    let items = shown
+        .iter()
+        .enumerate()
+        .map(|(index, &Shown { row, found })| {
+            spots[row].item = index as i32;
+            let before = mem::replace(&mut level, found.map(|f| f.level));
+            let group = level.filter(|_| level != before).map(|level| match level {
+                Level::Exact => "Exact",
+                Level::Contains => "Contains",
+                Level::Close => "Close",
+            });
+            let item = item(&view.rows[row], ranks[row], total);
+            Item {
+                place: row as i32,
+                found: found.map_or(-1, |f| f.level as i32),
+                by_link: found.is_some_and(|f| f.by_link),
+                spoken: spoken(&item.spoken, found, group),
+                ..item
+            }
+        });
+    app.set_items(model(items));
+    app.set_spots(model(spots));
+    app.set_selected(selected as i32);
+}
+
+/// Show the state of the whole register, and list the rows in `shown`.
+pub fn show_register(app: &App, session: &Session, view: &View, shown: &[Shown], selected: usize) {
     let count = |test: &dyn Fn(&Row) -> bool| view.rows.iter().filter(|r| test(r)).count() as i32;
     app.set_buy_count(count(&|r| r.recommendation == Recommendation::BuyNow));
     app.set_wait_count(count(&|r| r.recommendation == Recommendation::Wait));
@@ -179,11 +238,7 @@ pub fn show_register(app: &App, session: &Session, view: &View, selected: usize)
         heading.replacen(column.label(), name, 1)
     })));
 
-    let total = view.rows.len();
-    let ranks = ranks(&view.rows);
-    let items = view.rows.iter().zip(ranks);
-    app.set_items(model(items.map(|(row, rank)| item(row, rank, total))));
-    app.set_selected(selected as i32);
+    show_items(app, view, shown, selected);
 
     let (style, scheme) = appearance(session.state().appearance);
     if app.get_style() != style {

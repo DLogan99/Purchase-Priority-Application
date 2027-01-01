@@ -39,6 +39,20 @@ export struct Item {
     level: float,
     // One sentence for screen readers.
     spoken: string,
+    // Its place in `App.spots`.
+    place: int,
+    // The level at which the search found it, as an index in `App.level-names`. -1 if nothing is
+    // searched.
+    found: int,
+    // The search needed its product link to find it.
+    by-link: bool,
+}
+
+// One purchase of the whole register.
+export struct Spot {
+    verdict: Verdict,
+    // Its index in `App.items`, or -1 if the search does not find it.
+    item: int,
 }
 
 // A message or a question, on top of everything else.
@@ -61,8 +75,10 @@ export global App {
     // Something is open on top of the page.
     out property <bool> blocked: root.sheet != Sheet.none || Ask.open;
 
-    // In the order shown.
+    // The items listed, in the order shown. A search leaves only those it finds, best level first.
     in property <[Item]> items;
+    // The whole register, in its order without a search.
+    in property <[Spot]> spots;
     in-out property <int> selected: 0;
     // First item drawn. Both styles draw only what fits, so long registers stay fast.
     in-out property <int> first: 0;
@@ -91,6 +107,50 @@ export global App {
     in property <[string]> headings;
     in property <bool> can-undo-sort;
 
+    // The search. Its text and its level are in effect after `search()`.
+    in-out property <bool> searching;
+    in-out property <string> search-text;
+    // Show only this level, or all of them with -1.
+    in-out property <int> search-level: -1;
+    // The keyboard belongs to the search box. Each style's box takes it when this is set.
+    in-out property <bool> search-focus;
+    out property <[string]> level-names: ["Exact", "Contains", "Close"];
+    // How many items each level has, whichever of them are shown.
+    in property <[int]> level-counts: [0, 0, 0];
+    callback search();
+    // Lists every item again, and keeps the selected one.
+    callback end-search();
+
+    public function open-search() {
+        if !root.blocked && root.page == Page.register {
+            root.searching = true;
+            root.search-focus = true;
+            root.search();
+        }
+    }
+    public function search-for(text: string) {
+        if !root.blocked {
+            root.search-text = text;
+            root.search();
+        }
+    }
+    // The same level again goes back to all of them.
+    public function pick-level(level: int) {
+        if !root.blocked && root.searching && root.level-counts[level] > 0 {
+            root.search-level = root.search-level == level ? -1 : level;
+            root.search();
+        }
+    }
+    // The keys of the search box, and those that work from everywhere during a search.
+    public function search-key(event: KeyEvent) -> bool {
+        if root.searching && event.modifiers.alt && !event.modifiers.control
+            && (event.text == "1" || event.text == "2" || event.text == "3") {
+            root.pick-level(event.text.to-float() - 1);
+            return true;
+        }
+        false
+    }
+
     // The ten actions. Those for one item use the selected one.
     callback open-add();
     callback edit();
@@ -107,7 +167,7 @@ export global App {
     callback sort-by(heading: int);
     // Goes back to the order before the last sort-by. Does nothing without one.
     callback undo-sort();
-    // Selects the first item that starts with the characters typed so far. Returns false for a
+    // Selects the first listed item that starts with the characters typed so far. Returns false for a
     // key that is not part of a name. An empty text starts over.
     callback type-to-find(text: string) -> bool;
 

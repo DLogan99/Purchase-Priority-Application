@@ -6,16 +6,19 @@
 use crate::{
     helpers::{self, Purpose},
     startup::{self, Outcome},
-    view, App, AppWindow, Ask, Draft, Explain, Page, Prefs, Sheet,
+    view::{self, Shown},
+    App, AppWindow, Ask, Draft, Explain, Page, Prefs, Sheet,
 };
 use purchase_priority::{
     files, integration,
+    search::{Entry, Level, Query},
     session::{Column, Form, Session, Settings, View, NAME_LIMIT, URL_LIMIT},
     storage::SavedState,
 };
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{
     cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
     mem,
     path::Path,
     rc::{Rc, Weak},
@@ -39,8 +42,15 @@ enum Asked {
 
 struct Desk {
     session: Session,
-    /// The register as shown.
+    /// The whole register, in the order shown.
     view: View,
+    /// What the window lists of it: everything, or what the search finds.
+    shown: Vec<Shown>,
+    /// The searchable words of each row in `view`, once a search needs them.
+    entries: Option<Vec<Entry>>,
+    /// The item that the user selected, and the one that a search selected while that is not found.
+    chosen: Option<u32>,
+    offered: Option<u32>,
     /// The open form as it was filled in, and as it was last accepted while typing.
     form: Option<(Form, Form)>,
     settings: Option<Settings>,
@@ -65,6 +75,10 @@ pub fn connect(window: &AppWindow, mut session: Session) {
         RefCell::new(Desk {
             session,
             view,
+            shown: Vec::new(),
+            entries: None,
+            chosen: None,
+            offered: None,
             form: None,
             settings: None,
             asked: Asked::Nothing,
@@ -175,6 +189,9 @@ pub fn connect(window: &AppWindow, mut session: Session) {
                 .is_some_and(|window| type_to_find(&window, &mut desk.borrow_mut(), &text))
         }
     });
+
+    app.on_search(in_register(search));
+    app.on_end_search(in_register(end_search));
 
     window.global::<Ask>().on_answer({
         let (window, desk) = (window.as_weak(), desk.clone());
@@ -329,6 +346,9 @@ fn answer(window: &AppWindow, desk: &mut Desk, index: i32) {
             let name = name(desk, id);
             desk.session.remove(id);
             save(window, desk, &format!("Removed {name}."));
+            // Nobody chose the item that is selected now.
+            desk.chosen = None;
+            desk.offered = selected_shown(&window.global(), desk);
         }
         (Asked::Restore(backup), _) => {
             desk.session.restore(*backup);
@@ -363,28 +383,166 @@ fn name(desk: &Desk, id: u32) -> String {
         .map_or_else(String::new, |p| p.name.clone())
 }
 
+/// The item that is selected in the window.
+fn selected_shown(app: &App, desk: &Desk) -> Option<u32> {
+    let shown = desk.shown.get(app.get_selected() as usize)?;
+    Some(desk.view.rows[shown.row].id)
+}
+
 /// Tell the session which item is selected in the window.
 fn select_shown(window: &AppWindow, desk: &mut Desk) {
-    let index = window.global::<App>().get_selected() as usize;
-    desk.session.select(desk.view.rows.get(index).map(|r| r.id));
+    let id = selected_shown(&window.global(), desk);
+    desk.session.select(id);
+}
+
+/// Where the window lists an item.
+fn position(desk: &Desk, id: Option<u32>) -> Option<usize> {
+    let mut shown = desk.shown.iter();
+    shown.position(|s| Some(desk.view.rows[s.row].id) == id)
 }
 
 /// Show the register as it is now. Returns false, after a message, if it cannot be calculated.
 fn show(window: &AppWindow, desk: &mut Desk) -> bool {
     match desk.session.view() {
-        Ok(view) => desk.view = view,
+        Ok(view) => {
+            desk.view = view;
+            desk.entries = None;
+        }
         Err(error) => {
             message(window, "Calculation error", &error);
             return false;
         }
     }
     let app = window.global::<App>();
-    // There is always a selected item, unless the register is empty. After a removal it is the one
-    // that took the same place.
-    let last = desk.view.rows.len().saturating_sub(1);
-    let index = desk.view.selected.unwrap_or(app.get_selected() as usize);
-    view::show_register(&app, &desk.session, &desk.view, index.min(last));
+    find(&app, desk);
+    let selected = desk.view.selected.map(|row| desk.view.rows[row].id);
+    // An item that was just added or changed stays in sight, even if it is found at another level
+    // than the one shown, or not at all.
+    for widen in [|app: &App| app.set_search_level(-1), clear_search] {
+        if selected.is_some() && position(desk, selected).is_none() {
+            widen(&app);
+            find(&app, desk);
+        }
+    }
+    // There is always a selected item, unless none is listed. After a removal it is the one that
+    // took the same place.
+    let last = desk.shown.len().saturating_sub(1);
+    let index = position(desk, selected).unwrap_or(app.get_selected() as usize);
+    view::show_register(
+        &app,
+        &desk.session,
+        &desk.view,
+        &desk.shown,
+        index.min(last),
+    );
     true
+}
+
+/// Work out what the window lists, without showing it yet.
+fn find(app: &App, desk: &mut Desk) {
+    let text = app.get_search_text();
+    let query = Some(text).filter(|_| app.get_searching());
+    let mut counts = [0; Level::ALL.len()];
+    desk.shown = match query.and_then(|text| Query::new(&text)) {
+        None => {
+            let rows = 0..desk.view.rows.len();
+            rows.map(|row| Shown { row, found: None }).collect()
+        }
+        Some(query) => {
+            let (session, view) = (&desk.session, &desk.view);
+            let entries = desk.entries.get_or_insert_with(|| entries(session, view));
+            let found = entries.iter().enumerate().filter_map(|(row, entry)| {
+                let found = query.find(entry)?;
+                counts[found.level as usize] += 1;
+                Some(Shown {
+                    row,
+                    found: Some(found),
+                })
+            });
+            let mut found: Vec<Shown> = found.collect();
+            // Keeps the order of the register among equals.
+            found.sort_by_key(|shown| shown.found);
+            found
+        }
+    };
+    // Back to every level once the chosen one has nothing.
+    let only = app.get_search_level();
+    if counts.get(only as usize).is_some_and(|&count| count > 0) {
+        desk.shown
+            .retain(|s| s.found.is_some_and(|f| f.level as i32 == only));
+    } else {
+        app.set_search_level(-1);
+    }
+    app.set_level_counts(ModelRc::new(VecModel::from_iter(counts)));
+}
+
+fn entries(session: &Session, view: &View) -> Vec<Entry> {
+    let purchases = session.state().purchases.iter();
+    let links: HashMap<u32, &str> = purchases
+        .filter_map(|p| Some((p.id, p.product_url.as_deref()?)))
+        .collect();
+    let link = |id| links.get(&id).copied().unwrap_or_default();
+    let rows = view.rows.iter();
+    rows.map(|row| Entry::new(&row.name, link(row.id)))
+        .collect()
+}
+
+/// List what the search finds now. The item that the user selected stays selected if it is found,
+/// and comes back once it is found again. Until then, the best match is selected.
+fn search(window: &AppWindow, desk: &mut Desk) {
+    let app = window.global::<App>();
+    let text = app.get_search_text();
+    // A pasted link is the longest text that makes sense.
+    if let Some((end, _)) = text.char_indices().nth(URL_LIMIT) {
+        app.set_search_text(text[..end].into());
+    }
+    let selected = selected_shown(&app, desk);
+    if selected.is_some() && selected != desk.offered {
+        desk.chosen = selected;
+    }
+    find(&app, desk);
+    let chosen = position(desk, desk.chosen);
+    let text = app.get_search_text();
+    let text = text.trim();
+    let searched = Query::new(text).is_some();
+    let stays = position(desk, selected).filter(|_| !searched);
+    let index = chosen.or(stays).unwrap_or(0);
+    view::show_items(&app, &desk.view, &desk.shown, index);
+    // With nothing found, the last one is where the user goes back to.
+    desk.offered = match chosen {
+        Some(_) => None,
+        None => selected_shown(&app, desk).or(desk.offered),
+    };
+
+    let listed = items(desk.shown.len());
+    let found = match usize::try_from(app.get_search_level()).map(|level| Level::ALL[level]) {
+        _ if text.is_empty() => String::new(),
+        _ if !searched => "Type a letter or a digit to search.".into(),
+        _ if desk.shown.is_empty() => format!("Nothing matches “{text}”."),
+        Err(_) => format!("Found {listed} for “{text}”."),
+        Ok(Level::Exact) => format!("Only the exact matches for “{text}”: {listed}."),
+        Ok(Level::Contains) => format!("Only what contains “{text}”: {listed}."),
+        Ok(Level::Close) => format!("Only what is close to “{text}”: {listed}."),
+    };
+    say(window, &found);
+}
+
+fn clear_search(app: &App) {
+    app.set_searching(false);
+    app.set_search_focus(false);
+    app.set_search_text("".into());
+}
+
+/// List every item again. What the search found stays selected.
+fn end_search(window: &AppWindow, desk: &mut Desk) {
+    let app = window.global::<App>();
+    let selected = selected_shown(&app, desk).or(desk.chosen).or(desk.offered);
+    clear_search(&app);
+    find(&app, desk);
+    let index = position(desk, selected).unwrap_or(0);
+    view::show_items(&app, &desk.view, &desk.shown, index);
+    desk.offered = None;
+    say(window, "Showing every item.");
 }
 
 /// Save everything and show the result. On failure the changes stay and can be saved again.
@@ -697,7 +855,7 @@ fn restore(window: &AppWindow, desk: &mut Desk, path: &Path) {
     }
 }
 
-/// Add to the item name typed so far, and select the first item that starts with it.
+/// Add to the item name typed so far, and select the first listed item that starts with it.
 fn type_to_find(window: &AppWindow, desk: &mut Desk, text: &str) -> bool {
     const PAUSE: Duration = Duration::from_secs(3);
     let (typed, last) = &mut desk.find;
@@ -716,15 +874,16 @@ fn type_to_find(window: &AppWindow, desk: &mut Desk, text: &str) -> bool {
     } else if text.chars().any(|c| {
         // Slint sends arrows, function keys and the like as characters for private use.
         c.is_control() || ('\u{e000}'..='\u{f8ff}').contains(&c)
-    }) || (typed.is_empty() && text == " ")
+    }) || (typed.is_empty() && matches!(text, " " | "/"))
     {
         return false;
     } else {
         typed.push_str(text);
     }
     *last = Instant::now();
-    let found = desk.view.find(typed).next().map(|row| row.id);
-    if let Some(index) = desk.view.rows.iter().position(|r| Some(r.id) == found) {
+    let found: HashSet<u32> = desk.view.find(typed).map(|row| row.id).collect();
+    let mut shown = desk.shown.iter();
+    if let Some(index) = shown.position(|s| found.contains(&desk.view.rows[s.row].id)) {
         window.global::<App>().set_selected(index as i32);
         say(window, &format!("Find: {typed}"));
     } else if typed.is_empty() {
