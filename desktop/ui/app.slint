@@ -1,6 +1,6 @@
 // The window. It chooses a style and a page, holds the shortcuts that work everywhere, and puts
 // the shared dialogs on top.
-import { App, Ask, Category, Draft, Explain, Fact, Item, Page, Part, Prefs, Scheme, Sheet, Style, Verdict } from "register.slint";
+import { App, Ask, Category, Draft, Explain, Fact, Item, Page, Part, Prefs, Scheme, Sheet, Spot, Style, Verdict } from "register.slint";
 import { AskDialog } from "dialogs.slint";
 import { MenuSheet, SortSheet } from "menu.slint";
 import { SettingsSheet } from "settings.slint";
@@ -13,7 +13,7 @@ import { DecoAdd } from "deco/add.slint";
 import { DecoAbout } from "deco/about.slint";
 import { ErrorWindow } from "error.slint";
 
-export { App, Ask, Category, Draft, ErrorWindow, Explain, Fact, Item, Page, Part, Prefs, Scheme, Sheet, Style, Verdict }
+export { App, Ask, Category, Draft, ErrorWindow, Explain, Fact, Item, Page, Part, Prefs, Scheme, Sheet, Spot, Style, Verdict }
 
 export component AppWindow inherits Window {
     title: "Purchase Priority";
@@ -68,6 +68,11 @@ export component AppWindow inherits Window {
         }
         KeyBinding {
             enabled: root.in-register;
+            keys: @keys(Control + F);
+            activated => { App.open-search(); }
+        }
+        KeyBinding {
+            enabled: root.in-register;
             keys: @keys(Control + R);
             activated => { App.reload(); }
         }
@@ -100,12 +105,23 @@ export component AppWindow inherits Window {
                     Draft.cancel();
                 } else if (App.page == Page.about) {
                     App.page = Page.register;
+                } else if (App.searching) {
+                    App.end-search();
                 } else {
                     App.type-to-find("");
                 }
             }
         }
         key-pressed(event) => {
+            if (root.in-register && App.search-key(event)) {
+                return accept;
+            }
+            // Not in the middle of a name, which type-to-find takes before it gets here.
+            if (root.in-register && event.text == "/" && !event.modifiers.control && !event.modifiers.alt
+                && !event.modifiers.meta) {
+                App.open-search();
+                return accept;
+            }
             if (root.in-register && !event.modifiers.control && !event.modifiers.alt
                 && !event.modifiers.meta && App.type-to-find(event.text)) {
                 return accept;

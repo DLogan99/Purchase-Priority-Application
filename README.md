@@ -42,14 +42,17 @@ Choose **Add** or press **Ctrl+N** to enter a purchase. Select an item and choos
 | --- | --- |
 | Arrows, Page Up/Down, Home, End | Select a purchase |
 | Tab, Shift+Tab | Move between controls |
-| Letters and digits | Find a purchase by name |
+| Letters and digits | Jump to a purchase by the start of its name |
+| Ctrl+F or / | Search names and product links |
 | Ctrl+N, Ctrl+E | Add a purchase, edit the selected one |
 | F10 | Menu with every action |
 | 0–5 or arrows | Set the focused rating |
 | Ctrl+S | Save the form, or try a failed save again |
-| Esc | Cancel or close |
+| Esc | Cancel or close, or end a search |
 | Ctrl+R | Reload the file |
 | F1 | About |
+
+A search lists the best matches first: **Exact** words, then names and links that **contain** the text, then **Close** names with one letter wrong. Every word must match, in any order. Choose a count, or press **Alt+1**, **2** or **3**, to see only that level. **Enter** moves to the results, and **Esc** lists every item again. Searching changes nothing in the register or the budget.
 
 The app has two styles, **Reactor** and **Art Deco**, each with its own color schemes. Settings include the style, color scheme, optional USD budget, score weights, and reference date. The reference date follows the local date by default. You can set a fixed date for comparison.
 

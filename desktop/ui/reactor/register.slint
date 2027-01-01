@@ -1,6 +1,6 @@
 // Reactor register: a control console. Each purchase is a rod in a bank, raised by its score.
-import { App, Item, Page, Sheet } from "../register.slint";
-import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, Bank, SwitchBank, Legend } from "parts.slint";
+import { App, Item, Page, Sheet, Spot } from "../register.slint";
+import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, Bank, SwitchBank, Legend, Entry, PushButton } from "parts.slint";
 
 // A window that lights up behind its lettering. It counts something, or only says it.
 component Annunciator inherits Rectangle {
@@ -42,6 +42,113 @@ component Annunciator inherits Rectangle {
             font-size: root.large ? 24px : 18px;
             letter-spacing: 0px;
         }
+    }
+}
+
+// The levels of a search, each with its count. One that is pressed shows only what it found.
+component LevelBank inherits Bank {
+    in property <bool> large;
+    property <length> pitch: (root.width + 4px) / root.count;
+    count: App.level-names.length;
+    columns: root.count;
+    accessible-label: "Show only one level";
+    chosen(level) => { App.pick-level(level); }
+    for name[level] in App.level-names: Annunciator {
+        x: level * root.pitch;
+        width: root.pitch - 4px;
+        text: name.to-uppercase();
+        count: App.level-counts[level];
+        glow: level == 0 ? Steel.green : level == 1 ? Steel.amber : Steel.blue;
+        large: root.large;
+        border-color: level == root.marked || level == App.search-level ? white : Steel.tone.gap;
+        opacity: App.search-level == -1 || level == App.search-level ? 1 : 0.5;
+        accessible-role: AccessibleRole.button;
+        accessible-label: name + ": " + App.level-counts[level];
+        accessible-checkable: true;
+        accessible-checked: level == App.search-level;
+        accessible-action-default => { root.press(level); }
+        TouchArea { clicked => { root.press(level); } }
+    }
+}
+
+// Takes the place of the annunciators while searching.
+component ScanStrip inherits HorizontalLayout {
+    in property <bool> large;
+    // The keyboard goes back to the rods.
+    callback left();
+    spacing: root.large ? 12px : 8px;
+    Label {
+        text: "SCAN";
+        color: Steel.tone.bright;
+        font-size: root.large ? 20px : 16px;
+        vertical-alignment: center;
+    }
+    entry := Entry {
+        property <bool> wanted: App.search-focus && !App.blocked;
+        bare: true;
+        large: root.large;
+        height: root.large ? 50px : 30px;
+        horizontal-stretch: 1;
+        label: "Search items";
+        placeholder: "Name or product link";
+        function take-keyboard() {
+            if (self.wanted) {
+                self.focus();
+                self.select-all();
+            }
+        }
+        init => {
+            self.value = App.search-text;
+            self.take-keyboard();
+        }
+        changed wanted => { self.take-keyboard(); }
+        changed has-focus => {
+            // Still its own while a dialog or another page is open.
+            if (!App.blocked && App.page == Page.register) {
+                App.search-focus = self.has-focus;
+            }
+        }
+        edited => { App.search-for(self.value); }
+        key(event) => {
+            if (App.search-key(event)) {
+                return accept;
+            }
+            if (event.modifiers.control && event.text == "f") {
+                self.select-all();
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                App.select(App.selected + 1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                App.select(App.selected - 1);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.left();
+                return accept;
+            }
+            reject
+        }
+    }
+    LevelBank {
+        width: root.large ? 480px : 360px;
+        large: root.large;
+    }
+    Spoken {
+        width: root.large ? 190px : 140px;
+        text: "SHOWING " + App.items.length + " OF " + App.spots.length;
+        font-size: root.large ? 17px : 13px;
+        color: Steel.tone.bright;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    PushButton {
+        height: root.large ? 50px : 30px;
+        text: "CLEAR";
+        keys: "Esc";
+        clicked => { App.end-search(); }
     }
 }
 
@@ -229,6 +336,13 @@ component Rod inherits Rectangle {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
+            if root.item.by-link: Label {
+                text: "IN LINK";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                font-size: root.large ? 14px : 12px;
+                letter-spacing: 0px;
+            }
             VerticalLayout {
                 alignment: center;
                 Lamp { glow: root.glow; }
@@ -320,26 +434,27 @@ component Rod inherits Rectangle {
     }
 }
 
-// Every purchase as one lamp, in rank order. Click a lamp to select its item.
+// Every purchase as one lamp, in the order of the register. Click a lamp to select its item. The
+// lamps of items that a search does not find are dim.
 component CoreMap inherits Rectangle {
     // The largest lamps that let the whole register fit.
     pure function fits(size: length) -> bool {
-        App.items.length <= floor(self.width / size) * floor((self.height - 20px) / size)
+        App.spots.length <= floor(self.width / size) * floor((self.height - 20px) / size)
     }
     property <length> cell: root.fits(27px) ? 27px : root.fits(19px) ? 19px : 13px;
     property <int> columns: max(1, floor(self.width / self.cell));
     property <int> rows: max(1, floor((self.height - 20px) / self.cell));
     // A register too long for the map is shown one map-full at a time.
-    property <int> start: floor(App.selected / (self.columns * self.rows)) * self.columns * self.rows;
+    property <int> start: floor(App.items[App.selected].place / (self.columns * self.rows)) * self.columns * self.rows;
     Spoken {
         x: 0;
         y: 0;
         text: "CORE MAP";
     }
     // An unlit lamp stands for no item.
-    function pick(index: int) {
-        if (index < App.items.length) {
-            App.select(index);
+    function pick(spot: int) {
+        if (spot < App.spots.length && App.spots[spot].item >= 0) {
+            App.select(App.spots[spot].item);
         }
     }
     grid := Rectangle {
@@ -348,17 +463,18 @@ component CoreMap inherits Rectangle {
         width: root.columns * root.cell;
         height: root.rows * root.cell;
         for spot in root.columns * root.rows: Rectangle {
-            property <bool> used: root.start + spot < App.items.length;
-            property <color> glow: Steel.lamp(App.items[root.start + spot].verdict);
+            property <bool> used: root.start + spot < App.spots.length;
+            property <Spot> lamp: App.spots[root.start + spot];
+            property <color> glow: Steel.lamp(self.lamp.verdict);
             x: spot.mod(root.columns) * root.cell;
             y: floor(spot / root.columns) * root.cell;
             width: root.cell - 3px;
             height: self.width;
             border-radius: 2px;
-            property <bool> chosen: self.used && root.start + spot == App.selected;
+            property <bool> chosen: self.used && self.lamp.item == App.selected;
             border-width: self.chosen ? 2px : 1px;
             border-color: self.chosen ? white : Steel.tone.gap;
-            background: self.used ? self.glow : Steel.tone.off;
+            background: !self.used ? Steel.tone.off : self.lamp.item < 0 ? self.glow.darker(300%) : self.glow;
         }
         TouchArea {
             clicked => {
@@ -496,10 +612,24 @@ export component ReactorRegister inherits Rectangle {
                 }
             }
 
+            if App.searching: ScanStrip {
+                height: root.large ? 50px : 30px;
+                large: root.large;
+                left => { bank.take-keyboard(); }
+            }
             // Annunciator row: a tile lights when something needs attention.
-            HorizontalLayout {
+            if !App.searching: HorizontalLayout {
                 height: root.large ? 50px : 30px;
                 spacing: root.large ? 8px : 5px;
+                SwitchBank {
+                    width: root.large ? 180px : 118px;
+                    columns: 1;
+                    inline: true;
+                    large: root.large;
+                    accessible-label: "Search";
+                    legends: [{ text: "SCAN", note: "Ctrl+F", spoken: "Search" }];
+                    chosen => { App.open-search(); }
+                }
                 Annunciator { text: "BUY NOW"; count: App.buy-count; glow: Steel.green; large: root.large; }
                 Annunciator { text: "WAIT"; count: App.wait-count; large: root.large; }
                 Annunciator { text: "ACTION DUE"; count: App.due-count; glow: Steel.red; large: root.large; }
@@ -561,7 +691,7 @@ export component ReactorRegister inherits Rectangle {
                 // Rod bank.
                 Plate {
                     horizontal-stretch: 1;
-                    title: "PRIORITY ROD BANK";
+                    title: App.searching ? "PRIORITY ROD BANK  ·  SCAN RESULTS" : "PRIORITY ROD BANK";
                     OrderBank {
                         x: 10px;
                         y: 24px;
@@ -584,9 +714,11 @@ export component ReactorRegister inherits Rectangle {
                         property <length> pitch: (self.width + self.gap) / self.shown;
                         property <int> last-first: max(0, root.count - self.shown);
                         property <length> wheel;
+                        // Room above the rods for the level that found them.
+                        property <length> captions: App.items[0].found < 0 || root.count == 0 ? 0px : root.large ? 24px : 18px;
 
                         accessible-role: list;
-                        accessible-label: "Ranked purchases";
+                        accessible-label: App.searching ? "Found purchases" : "Ranked purchases";
                         accessible-orientation: Orientation.horizontal;
                         accessible-item-count: root.count;
                         accessible-delegate-focus: App.selected;
@@ -599,10 +731,22 @@ export component ReactorRegister inherits Rectangle {
                             }
                             App.first = clamp(App.first, 0, self.last-first);
                         }
-                        init => {
-                            self.reveal();
+                        // Not while something is open on top, which needs it.
+                        public function take-keyboard() {
                             if (!App.blocked) {
                                 self.focus();
+                            }
+                        }
+                        init => {
+                            self.reveal();
+                            if (!App.search-focus) {
+                                self.take-keyboard();
+                            }
+                        }
+                        property <bool> searching: App.searching;
+                        changed searching => {
+                            if (!self.searching) {
+                                self.take-keyboard();
                             }
                         }
                         property <int> chosen: App.selected;
@@ -614,7 +758,9 @@ export component ReactorRegister inherits Rectangle {
                         property <bool> blocked: App.blocked;
                         changed blocked => {
                             if (!self.blocked) {
-                                self.focus();
+                                if (!App.search-focus) {
+                                    self.focus();
+                                }
                                 self.reveal();
                             }
                         }
@@ -670,8 +816,9 @@ export component ReactorRegister inherits Rectangle {
                             for slot in clamp(root.count - App.first, 0, bank.shown): Rod {
                                 property <int> at: App.first + slot;
                                 x: slot * bank.pitch;
+                                y: bank.captions;
                                 width: bank.pitch - bank.gap;
-                                height: 100%;
+                                height: parent.height - bank.captions;
                                 large: root.large;
                                 index: self.at;
                                 item: App.items[self.at];
@@ -687,6 +834,41 @@ export component ReactorRegister inherits Rectangle {
                                 accessible-item-selectable: true;
                                 accessible-item-selected: self.chosen;
                                 accessible-action-default => { App.select(self.at); }
+                            }
+                            // A bracket over the rods of each level, with its name over the first one.
+                            for slot in bank.captions == 0px ? 0 : clamp(root.count - App.first, 0, bank.shown): Rectangle {
+                                property <int> level: App.items[App.first + slot].found;
+                                property <bool> starts: slot == 0 || App.items[App.first + slot - 1].found != self.level;
+                                property <bool> goes-on: slot + 1 < bank.shown && App.first + slot + 1 < root.count
+                                    && App.items[App.first + slot + 1].found == self.level;
+                                x: slot * bank.pitch;
+                                y: 0;
+                                width: bank.pitch - (self.goes-on ? 0px : bank.gap);
+                                height: bank.captions;
+                                if starts: caption := Label {
+                                    x: 0;
+                                    y: 0;
+                                    height: parent.height - 4px;
+                                    text: App.level-names[level].to-uppercase();
+                                    color: Steel.tone.accent;
+                                    font-size: root.large ? 16px : 13px;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    property <length> start: parent.starts ? 74px * (root.large ? 1.25 : 1) : 0px;
+                                    x: self.start;
+                                    y: (parent.height - 4px) / 2;
+                                    width: parent.width - self.start;
+                                    height: 1px;
+                                    background: Steel.tone.edge;
+                                }
+                                if !goes-on: Rectangle {
+                                    x: parent.width - 1px;
+                                    y: (parent.height - 4px) / 2;
+                                    width: 1px;
+                                    height: 6px;
+                                    background: Steel.tone.edge;
+                                }
                             }
                             for slot in max(0, bank.shown - root.count): EmptyRod {
                                 x: (root.count + slot) * bank.pitch;
@@ -729,14 +911,14 @@ export component ReactorRegister inherits Rectangle {
                         x: parent.width - self.width - 20px;
                         y: rail.y - 2px;
                         height: 16px;
-                        text: "TYPE A NAME TO FIND IT    " + (root.count == 0 ? 0 : App.selected + 1) + " OF " + root.count;
+                        text: (App.searching ? "" : "TYPE A NAME TO FIND IT    ") + (root.count == 0 ? 0 : App.selected + 1) + " OF " + root.count;
                         vertical-alignment: center;
                         overflow: clip;
                     }
                     if root.count == 0: Rectangle {
                         x: bank.x + (bank.width - self.width) / 2;
                         width: 340px;
-                        height: 70px;
+                        height: 74px;
                         border-radius: 5px;
                         background: Steel.tone.room;
                         // There is no rod to show the focus.
@@ -744,11 +926,23 @@ export component ReactorRegister inherits Rectangle {
                         border-color: bank.has-focus ? white : Steel.tone.accent;
                         drop-shadow-blur: bank.has-focus ? 12px : 0px;
                         drop-shadow-color: bank.has-focus ? Steel.tone.accent : transparent;
-                        Spoken {
-                            text: "NO ITEMS YET\nPress ADD ITEM or Ctrl+N";
-                            horizontal-alignment: center;
-                            font-size: 17px;
-                            color: Steel.tone.accent;
+                        property <bool> bare: App.spots.length == 0;
+                        VerticalLayout {
+                            padding: 12px;
+                            alignment: center;
+                            Spoken {
+                                text: bare ? "NO ITEMS YET" : "NO MATCH FOR “" + App.search-text + "”";
+                                horizontal-alignment: center;
+                                font-size: 17px;
+                                color: Steel.tone.accent;
+                            }
+                            Spoken {
+                                text: bare ? "Press ADD ITEM or Ctrl+N" : "Check the spelling, or press Esc to see every item";
+                                horizontal-alignment: center;
+                                font-size: bare ? 17px : 15px;
+                                letter-spacing: bare ? 1px : 0px;
+                                color: Steel.tone.accent;
+                            }
                         }
                     }
                 }

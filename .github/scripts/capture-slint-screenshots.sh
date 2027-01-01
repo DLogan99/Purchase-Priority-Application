@@ -84,6 +84,10 @@ actions reactor 1060x540
 actions deco 1060x540
 actions reactor 1600x1000
 actions deco 1600x1000
+search reactor 1060x540
+search deco 1060x540
+search reactor 1600x1000
+search deco 1600x1000
 files reactor 1060x540
 files deco 1060x540
 no-items reactor 1060x540
@@ -456,6 +460,36 @@ case "$case" in
     sleep 1
     other=$([[ "$style" == deco ]] && echo reactor || echo art-deco-lobby)
     grep -q "^appearance[[:space:]]$other[[:space:]]" "$register" || die "the style was not saved"
+    ;;
+  search)
+    cp "$register" "$tmpdir/original"
+    keys ctrl+r
+    look register Ctrl+F
+    keys ctrl+f
+    write "zzqq"
+    shoot "$style-search-nothing"
+    keys ctrl+f
+    write "des"
+    shoot "$style-search"
+    cmp "$tmpdir/original" "$register" || die "searching changed the register"
+    # It finds two items, neither of them first in the register. The best match is selected, and the
+    # one after it is also the last one.
+    keys ctrl+e
+    write "first "
+    keys ctrl+s
+    await "the best match was not selected" grep -q "first Standing desk" "$register"
+    keys Return Home Right ctrl+e
+    write "second "
+    keys ctrl+s
+    await "the second result was not the right one" grep -q "second Desk lamp" "$register"
+    keys End ctrl+e
+    write "last "
+    keys ctrl+s
+    await "the search did not find two items" grep -q "last second Desk lamp" "$register"
+    # Escape brings back every item.
+    cp "$tmpdir/original" "$register"
+    keys Escape Home ctrl+r
+    await "Escape did not end the search" same register
     ;;
   files)
     csv="$tmpdir/my backup.csv"

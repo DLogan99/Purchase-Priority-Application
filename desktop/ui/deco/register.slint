@@ -19,7 +19,7 @@ component Plaque inherits Rectangle {
     property <length> tail: root.zoom * (30px + 6px * root.digits);
     property <length> middle: root.width - root.medal - root.tail - 34px;
     property <color> gem: Gilt.gem(root.item.verdict);
-    property <string> line: root.item.recommendation + "  ·  " + root.item.price;
+    property <string> line: (root.item.by-link ? "In link  ·  " : "") + root.item.recommendation + "  ·  " + root.item.price;
 
     Stepped {
         width: 100%;
@@ -285,30 +285,53 @@ component Pelmet inherits HorizontalLayout {
     }
 }
 
-// The window where the usher finds a seat by name. Typing in the hall does the same.
-component Usher inherits Rectangle {
+// A level of the search over the plaques that it found.
+component GroupCaption inherits Rectangle {
+    in property <string> text;
     in property <float> zoom: 1;
+    for side in 2: Rectangle {
+        x: side == 0 ? 0px : parent.width - self.width;
+        width: (parent.width - caption.preferred-width) / 2 - 10px * root.zoom;
+        height: 1px;
+        background: Gilt.gold;
+    }
+    caption := Words {
+        text: root.text;
+        font-size: 13px * root.zoom;
+        color: Gilt.pale;
+    }
+}
+
+// What the usher is asked to seek, engraved in the marquee.
+component Seeker inherits Rectangle {
+    in property <float> zoom: 1;
+    property <bool> wanted: App.search-focus && !App.blocked;
     // The keyboard goes back to the hall.
     callback left();
     horizontal-stretch: 1;
     accessible-role: AccessibleRole.text-input;
-    accessible-label: "Find by name";
+    accessible-label: "Search items";
     accessible-value: input.text;
-    accessible-placeholder-text: "Find by name";
-    accessible-action-set-value(text) => { root.find(text); }
+    accessible-placeholder-text: "Name or product link";
+    accessible-action-set-value(text) => {
+        input.text = text;
+        App.search-for(text);
+    }
     forward-focus: input;
-    border-width: input.has-focus ? 3px : 1px;
+    border-width: input.has-focus ? 2px : 1px;
     border-color: input.has-focus ? Gilt.cream : Gilt.gold;
     background: input.has-focus ? Gilt.theatre.well-focus : Gilt.theatre.well;
-    function find(text: string) {
-        if (!App.blocked) {
-            input.text = text;
-            App.type-to-find("");
-            if (text != "") {
-                App.type-to-find(text);
-            }
+    function take-keyboard() {
+        if (root.wanted) {
+            input.focus();
+            input.select-all();
         }
     }
+    init => {
+        input.text = App.search-text;
+        root.take-keyboard();
+    }
+    changed wanted => { root.take-keyboard(); }
     view := Rectangle {
         x: 8px;
         width: parent.width - 16px;
@@ -316,7 +339,7 @@ component Usher inherits Rectangle {
         if input.text == "": Words {
             x: 0;
             width: 100%;
-            text: "Find by name";
+            text: "Name or product link";
             font-size: 14px * root.zoom;
             color: Gilt.soft;
         }
@@ -333,23 +356,33 @@ component Usher inherits Rectangle {
             selection-background-color: Gilt.gold;
             selection-foreground-color: Gilt.on-gold;
             accessible-role: AccessibleRole.none;
-            edited => { root.find(self.text); }
+            edited => { App.search-for(self.text); }
             key-pressed(event) => {
-                if (event.text == Key.Escape) {
-                    root.find("");
-                    root.left();
+                if (App.search-key(event)) {
                     return accept;
                 }
-                if (event.text == Key.Return || event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                if (event.modifiers.control && event.text == "f") {
+                    self.select-all();
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    App.select(App.selected + 1);
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    App.select(App.selected - 1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
                     root.left();
                     return accept;
                 }
                 reject
             }
-            // What was typed here is only remembered while typing.
             changed has-focus => {
-                if (!self.has-focus) {
-                    self.text = "";
+                // Still its own while a dialog or another page is open.
+                if (!App.blocked && App.page == Page.register) {
+                    App.search-focus = self.has-focus;
                 }
             }
             cursor-position-changed(cursor) => {
@@ -408,7 +441,47 @@ export component DecoRegister inherits Rectangle {
                     stroke-width: 2px;
                 }
                 // A failure takes the place of the title, because the line below is too narrow for it.
-                if App.failed: Words {
+                if App.searching: VerticalLayout {
+                    y: 6px * root.zoom;
+                    width: parent.width - 480px * root.zoom;
+                    height: 48px * root.zoom;
+                    spacing: 4px * root.zoom;
+                    HorizontalLayout {
+                        spacing: 8px * root.zoom;
+                        Text {
+                            text: "Seeking";
+                            font-family: Gilt.display;
+                            font-size: 20px * root.zoom;
+                            color: Gilt.pale;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        Seeker { zoom: root.zoom; left => { hall.take-keyboard(); } }
+                        Plate { text-size: 13px * root.zoom; text: "Clear"; keys: "Esc"; clicked => { App.end-search(); } }
+                    }
+                    HorizontalLayout {
+                        height: 20px * root.zoom;
+                        spacing: 6px * root.zoom;
+                        for name[level] in App.level-names: Plate {
+                            horizontal-stretch: 1;
+                            text-size: 13px * root.zoom;
+                            text: name + "  " + App.level-counts[level];
+                            label: "Show only: " + name + ", " + App.level-counts[level];
+                            enabled: App.level-counts[level] > 0;
+                            polished: App.search-level == level;
+                            clicked => { App.pick-level(level); }
+                        }
+                        Spoken {
+                            width: 140px * root.zoom;
+                            text: "Showing " + App.items.length + " of " + App.spots.length;
+                            font-size: 13px * root.zoom;
+                            color: Gilt.cream;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if App.failed && !App.searching: Words {
                     y: 8px * root.zoom;
                     width: parent.width - 480px * root.zoom;
                     height: 46px * root.zoom;
@@ -420,14 +493,14 @@ export component DecoRegister inherits Rectangle {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                if !App.failed: Text {
+                if !App.failed && !App.searching: Text {
                     y: (App.unsaved ? 4px : 9px) * root.zoom;
                     text: "Purchase Priority";
                     font-family: Gilt.display;
                     font-size: (App.unsaved ? 27px : 31px) * root.zoom;
                     color: Gilt.pale;
                 }
-                if !App.failed && App.unsaved: Spoken {
+                if !App.failed && !App.searching && App.unsaved: Spoken {
                     y: 38px * root.zoom;
                     text: "Unsaved changes";
                     font-size: 14px * root.zoom;
@@ -499,7 +572,9 @@ export component DecoRegister inherits Rectangle {
                 hall := FocusScope {
                     property <length> gap: 6px * root.zoom;
                     property <length> wing: (self.width - root.stage - 60px) / 2;
-                    property <int> rows: max(1, floor((self.height + self.gap) / (62px * root.zoom)));
+                    // Room above each row for the level that found it.
+                    property <length> captions: App.items[0].found < 0 || root.count == 0 ? 0px : 15px * root.zoom;
+                    property <int> rows: max(1, floor((self.height + self.gap) / (root.zoom * (self.captions == 0px ? 62px : 74px))));
                     property <length> pitch: (self.height + self.gap) / self.rows;
                     property <int> shown: self.rows * 2;
                     // Rows hold two items, so the first visible index stays even.
@@ -508,7 +583,7 @@ export component DecoRegister inherits Rectangle {
                     property <int> chosen: App.selected;
 
                     accessible-role: AccessibleRole.list;
-                    accessible-label: "Ranked purchases";
+                    accessible-label: App.searching ? "Found purchases" : "Ranked purchases";
                     accessible-item-count: root.count;
                     accessible-delegate-focus: App.selected;
 
@@ -528,14 +603,22 @@ export component DecoRegister inherits Rectangle {
                     }
                     init => {
                         self.reveal();
-                        self.take-keyboard();
+                        if (!App.search-focus) {
+                            self.take-keyboard();
+                        }
+                    }
+                    property <bool> searching: App.searching;
+                    changed searching => {
+                        if (!self.searching) {
+                            self.take-keyboard();
+                        }
                     }
                     // A reload can leave fewer items than were scrolled past.
                     property <int> count: root.count;
                     changed count => {
                         self.reveal();
                         // The plates on the stage are gone, and one of them may have had the keyboard.
-                        if (self.count == 0) {
+                        if (self.count == 0 && !App.search-focus) {
                             self.take-keyboard();
                         }
                     }
@@ -544,7 +627,9 @@ export component DecoRegister inherits Rectangle {
                     property <bool> blocked: App.blocked;
                     changed blocked => {
                         if (!self.blocked) {
-                            self.take-keyboard();
+                            if (!App.search-focus) {
+                                self.take-keyboard();
+                            }
                             // The selected item can be scrolled out of sight.
                             self.reveal();
                         }
@@ -603,9 +688,9 @@ export component DecoRegister inherits Rectangle {
                         for slot in clamp(root.count - App.first, 0, hall.shown): Plaque {
                             property <int> at: App.first + slot;
                             x: slot.mod(2) == 0 ? 0px : parent.width - self.width;
-                            y: floor(slot / 2) * hall.pitch;
+                            y: floor(slot / 2) * hall.pitch + hall.captions;
                             width: hall.wing;
-                            height: hall.pitch - hall.gap;
+                            height: hall.pitch - hall.gap - hall.captions;
                             mirrored: slot.mod(2) == 1;
                              zoom: root.zoom;
                             item: App.items[self.at];
@@ -621,6 +706,17 @@ export component DecoRegister inherits Rectangle {
                             accessible-item-selectable: true;
                             accessible-item-selected: self.chosen;
                             accessible-action-default => { App.select(self.at); }
+                        }
+                        // In each wing, over the first plaque of a level.
+                        for slot in hall.captions == 0px ? 0 : clamp(root.count - App.first, 0, hall.shown): GroupCaption {
+                            property <int> level: App.items[App.first + slot].found;
+                            x: slot.mod(2) == 0 ? 0px : parent.width - self.width;
+                            y: floor(slot / 2) * hall.pitch;
+                            width: hall.wing;
+                            height: hall.captions;
+                            visible: slot < 2 || App.items[App.first + slot - 2].found != self.level;
+                            zoom: root.zoom;
+                            text: App.level-names[self.level];
                         }
                     }
 
@@ -704,7 +800,7 @@ export component DecoRegister inherits Rectangle {
                          zoom: root.zoom;
                         label: "Rank";
                         value: root.current.numeral;
-                        below: "of " + root.count;
+                        below: "of " + App.spots.length;
                     }
                     if root.count > 0: VerticalLayout {
                         x: 20px * root.zoom;
@@ -825,11 +921,13 @@ export component DecoRegister inherits Rectangle {
                         alignment: center;
                         spacing: 14px * root.zoom;
                         Spoken {
-                            text: "The stage is bare";
+                            text: App.spots.length == 0 ? "The stage is bare" : "No purchase answers to “" + App.search-text + "”";
                             font-family: Gilt.display;
                             font-weight: 400;
                             font-size: 24px * root.zoom;
                             color: Gilt.pale;
+                            wrap: word-wrap;
+                            max-lines: 4;
                             horizontal-alignment: center;
                         }
                         HorizontalLayout {
@@ -837,7 +935,9 @@ export component DecoRegister inherits Rectangle {
                             Lozenges { value: 5; size: 10px * root.zoom; }
                         }
                         Spoken {
-                            text: "No purchases yet. Press Ctrl+N, or take the ticket below, to add the first one.";
+                            text: App.spots.length == 0
+                                ? "No purchases yet. Press Ctrl+N, or take the ticket below, to add the first one."
+                                : "Check the spelling, or press Escape to see the whole programme.";
                             font-size: 17px * root.zoom;
                             wrap: word-wrap;
                             horizontal-alignment: center;
@@ -849,7 +949,7 @@ export component DecoRegister inherits Rectangle {
             Rectangle { height: 6px * root.zoom; }
 
             // Box office: the ticket for a new purchase in the middle, the ledger on its left, and the
-            // usher and the rest of the house on its right.
+            // search and the rest of the house on its right.
             foyer := Rectangle {
                 height: 32px * root.zoom;
                 // The same room on both sides keeps the ticket in the middle.
@@ -868,7 +968,7 @@ export component DecoRegister inherits Rectangle {
                     x: parent.width - self.width;
                     width: foyer.side;
                     spacing: 6px * root.zoom;
-                    Usher { zoom: root.zoom; left => { hall.take-keyboard(); } }
+                    Plate { horizontal-stretch: 1; text-size: 14px * root.zoom; text: "Search"; keys: "Ctrl+F"; clicked => { App.open-search(); } }
                     Plate { text-size: 14px * root.zoom; text: "Settings"; clicked => { App.settings(); } }
                     Plate {
                         text-size: 14px * root.zoom;
@@ -900,8 +1000,9 @@ export component DecoRegister inherits Rectangle {
                     horizontal-stretch: 1;
                     preferred-width: 1px;
                     text: App.message;
-                    // A failure is shown in full above, so here it is only read out.
-                    color: App.failed ? transparent : Gilt.pale;
+                    // A failure is shown in full above, so here it is only read out. A search needs that
+                    // place, and then the line below has to do.
+                    color: !App.failed ? Gilt.pale : App.searching ? Gilt.theatre.avoid : transparent;
                     font-size: 13px * root.zoom;
                     vertical-alignment: center;
                     accessible-live-region: AccessibleLiveness.polite;
