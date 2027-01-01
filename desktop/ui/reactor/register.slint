@@ -95,13 +95,6 @@ component OrderBank inherits Bank {
     count: App.headings.length;
     accessible-label: "Sort the purchases by";
     chosen(index) => { App.sort-by(index); }
-    Label {
-        y: 0;
-        width: 100%;
-        text: "ROD ORDER";
-        font-size: root.large ? 15px : 13px;
-        horizontal-alignment: center;
-    }
     for heading[i] in App.headings: Rectangle {
         y: root.head + i * root.pitch;
         height: root.pitch - 2px;
@@ -134,7 +127,15 @@ component OrderBank inherits Bank {
         }
         touch := TouchArea { clicked => { root.press(i); } }
     }
-    if root.large: Label {
+    // After the keys, because the focus that screen readers follow is a place in this list.
+    Label {
+        y: 0;
+        width: 100%;
+        text: "ROD ORDER";
+        font-size: root.large ? 15px : 13px;
+        horizontal-alignment: center;
+    }
+    if root.large: Spoken {
         y: root.head + root.count * root.pitch + 14px;
         width: 100%;
         text: "Press a key again to reverse the order. The keys pressed before it break ties.";
