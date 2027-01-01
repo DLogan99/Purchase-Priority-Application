@@ -32,7 +32,8 @@ fn main() -> ExitCode {
 
 fn app(message: Option<String>) -> Result<Outcome, slint::PlatformError> {
     if let Some(message) = message {
-        return show_error(&message);
+        let (title, details) = message.split_once('\n').unwrap_or((&message, ""));
+        return show_error(title, details);
     }
     // Ranking finds the remaining faults in the data, so do it before there is a window.
     let opened = register::data_file().and_then(Register::open);
@@ -41,16 +42,22 @@ fn app(message: Option<String>) -> Result<Outcome, slint::PlatformError> {
         Err(error) => {
             eprintln!("ppa-slint: {error}");
             // Without a window, the reason must still reach the last message.
-            show_error(&error).map_err(|e| format!("{error}\n\n{e}").into())
+            show_error(startup::NOT_STARTED, &error).map_err(|e| format!("{error}\n\n{e}").into())
         }
     }
 }
 
-fn show_error(message: &str) -> Result<Outcome, slint::PlatformError> {
+fn show_error(title: &str, message: &str) -> Result<Outcome, slint::PlatformError> {
     let window = ErrorWindow::new()?;
+    window.set_heading(title.into());
     window.set_message(message.into());
     window.on_dismissed(|| {
+        startup::closing(&Outcome::Reported);
         let _ = slint::quit_event_loop();
+    });
+    window.window().on_close_requested(|| {
+        startup::closing(&Outcome::Reported);
+        CloseRequestResponse::HideWindow
     });
     start(&window)?;
     Ok(Outcome::Reported)
@@ -74,7 +81,7 @@ fn run(register: Register) -> Result<Outcome, slint::PlatformError> {
 fn start(window: &impl ComponentHandle) -> Result<(), slint::PlatformError> {
     slint::set_xdg_app_id("io.github.dlogan99.PurchasePriority.Preview")?;
     // A window that cannot be drawn ends the event loop before this.
-    slint::Timer::single_shot(Duration::from_secs(1), startup::log_session);
+    slint::Timer::single_shot(Duration::from_secs(1), startup::started);
     window.run()
 }
 
@@ -345,12 +352,11 @@ fn connect(window: &AppWindow, register: &Rc<RefCell<Register>>) {
     window.window().on_close_requested({
         let (window, register) = (window.as_weak(), register.clone());
         move || {
-            let Some(window) = window.upgrade() else {
+            let unsaved = std::mem::take(&mut register.borrow_mut().save_failed);
+            let Some(window) = window.upgrade().filter(|_| unsaved) else {
+                startup::closing(&Outcome::Finished);
                 return CloseRequestResponse::HideWindow;
             };
-            if !std::mem::take(&mut register.borrow_mut().save_failed) {
-                return CloseRequestResponse::HideWindow;
-            }
             let warning = "This purchase is not saved. Save it, or close again to discard it.";
             window.global::<Draft>().set_error(warning.into());
             notice(&window, warning, true);

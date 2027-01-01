@@ -17,9 +17,10 @@ if (($# == 2)); then
   cp "$appimage" "$tools/app.AppImage"
   (cd "$tools" && ./app.AppImage --appimage-extract >/dev/null)
 
-  # Stand-ins for missing libraries and broken graphics drivers. The drivers pass everything else on to the real library.
+  # Stand-ins for missing libraries and broken graphics drivers. The drivers pass everything else
+  # on to the real library.
   libraries=/usr/lib/x86_64-linux-gnu
-  mkdir "$tools"/{missing,crash,fail,keyboard}
+  mkdir "$tools"/{missing,crash,fail,teardown,keyboard}
   for name in libGL.so.1 libGL.so libEGL.so.1 libEGL.so; do echo "not a library" >"$tools/missing/$name"; done
   echo "not a library" >"$tools/keyboard/libxkbcommon-x11.so.0"
   stand_in() {
@@ -32,6 +33,9 @@ if (($# == 2)); then
   echo 'static int failed;
     unsigned eglSwapBuffers(void *d, void *s) { failed = 1; return 0; }
     int eglGetError(void) { return failed ? 0x300D : 0x3000; }' | stand_in fail libEGL.so.1
+  echo '#include <unistd.h>
+    void abort(void);
+    unsigned eglDestroyContext(void *d, void *c) { write(2, "driver crash\n", 13); abort(); }' | stand_in teardown libEGL.so.1
 
   display=120
   while read -r line; do
@@ -52,10 +56,14 @@ opengl-missing reactor 1060x540
 opengl-crashes reactor 1060x540
 opengl-fails-wayland reactor 1600x1000
 wayland-unreachable reactor 1060x540
+crash-on-close-wayland reactor 1600x1000
+crash-later reactor 1060x540
 keyboard-library-missing reactor 1060x540
 damaged-register reactor 1060x540
 failed-save reactor 1060x540
 failed-save deco 1060x540
+reload-shorter reactor 1060x540
+reload-shorter deco 1060x540
 no-display reactor 1060x540
 CASES
   exit
@@ -101,6 +109,7 @@ case "$case" in
   opengl-missing) run=(env LD_LIBRARY_PATH="$tools/missing" "${run[@]}"); renderer=winit-software ;;
   opengl-crashes) run=(env LD_LIBRARY_PATH="$tools/crash" "${run[@]}"); renderer=winit-software ;;
   opengl-fails-wayland) run=(env LD_LIBRARY_PATH="$tools/fail" "${run[@]}"); system=wayland renderer=winit-software ;;
+  crash-on-close-wayland) run=(env LD_LIBRARY_PATH="$tools/teardown" "${run[@]}"); system=wayland ;;
   wayland-unreachable) run=(env WAYLAND_DISPLAY=missing "${run[@]}"); renderer=winit-software ;;
   keyboard-library-missing) run=(env LD_LIBRARY_PATH="$tools/keyboard" "${run[@]}") ;;
   damaged-register) echo "not a register" >"$preview" ;;
@@ -198,6 +207,30 @@ case "$case" in
     write "Bicycle repair kit"
     keys ctrl+s
     shoot "failed-save-$style"
+    ;;
+  crash-on-close-wayland)
+    shoot "startup-$case"
+    # The close button that the app draws itself.
+    xdotool mousemove 1384 220 click 1
+    wait "$app" || die "closing counted as a failure"
+    app=""
+    grep -q "driver crash" "$log" || die "the driver did not crash"
+    [[ "$(grep -c "window system" "$log")" == 1 ]] || die "the app opened again"
+    ;;
+  crash-later)
+    kill -ABRT "$(pgrep -P "$app")"
+    window --name '^Purchase Priority stopped$'
+    shoot "startup-$case"
+    keys Return
+    if wait "$app"; then die "it reported success"; fi
+    app=""
+    ;;
+  reload-shorter)
+    # Scroll away from the selected first item, then reload a register with three items.
+    xdotool mousemove 400 300 click --repeat 30 --delay 30 5
+    sed -i '11,$d' "$preview"
+    keys ctrl+r
+    shoot "$case-$style"
     ;;
   damaged-register)
     shoot "startup-$case"

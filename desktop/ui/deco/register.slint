@@ -226,6 +226,9 @@ export component DecoRegister inherits Rectangle {
                 self.reveal();
                 self.focus();
             }
+            // A reload can leave fewer items than were scrolled past.
+            property <int> count: root.count;
+            changed count => { self.reveal(); }
             changed shown => { self.reveal(); }
             changed chosen => { self.reveal(); }
 

@@ -371,6 +371,9 @@ export component ReactorRegister inherits Rectangle {
                     property <int> chosen: App.selected;
                     changed chosen => { self.reveal(); }
                     changed shown => { self.reveal(); }
+                    // A reload can leave fewer items than were scrolled past.
+                    property <int> count: root.count;
+                    changed count => { self.reveal(); }
                     function go(index: int) {
                         App.select(index);
                     }

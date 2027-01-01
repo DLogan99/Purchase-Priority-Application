@@ -7,19 +7,30 @@ use std::{
     ffi::{c_char, c_int, c_ulong, c_void, CStr, OsStr},
     io::{Read, Write},
     os::unix::process::{CommandExt, ExitStatusExt},
-    path::Path,
-    process::{Child, Command, ExitCode, ExitStatus, Stdio},
+    path::{Path, PathBuf},
+    process::{Command, ExitCode, ExitStatus, Stdio},
+    sync::OnceLock,
 };
 
-/// Marks the child process.
+/// The text shown when there was never a window.
+pub const NOT_STARTED: &str = "Purchase Priority could not start";
+const STOPPED: &str = "Purchase Priority stopped";
+
+/// Marks the child process and names its renderer. Empty if the user chose one.
 const CHILD: &str = "PPA_SLINT_CHILD";
-/// Makes the child process show only this message.
+/// Makes the child process show only this message. The first line is the title.
 const MESSAGE: &str = "PPA_SLINT_MESSAGE";
-/// Slint's own setting for the renderer. A value set by the user is never replaced.
+/// Slint's own setting for the renderer. The app reads it but never sets it.
 const RENDERER: &str = "SLINT_BACKEND";
+
 /// Exit codes of the child process.
 const REPORTED: u8 = 2;
 const NOT_DRAWN: u8 = 3;
+
+/// What the child process writes to the watching process, apart from the text of an error.
+const WORKS: u8 = 1;
+const CLOSED_FINISHED: u8 = 2;
+const CLOSED_REPORTED: u8 = 3;
 
 extern "C" {
     fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
@@ -35,14 +46,19 @@ pub enum Outcome {
 
 /// Run `app` in a child process. It gets a message if it should show only that.
 pub fn run(app: fn(Option<String>) -> Result<Outcome, slint::PlatformError>) -> ExitCode {
-    if env::var_os(CHILD).is_none() {
+    let Ok(renderer) = env::var(CHILD) else {
         return watch();
-    }
+    };
+    let message = env::var(MESSAGE).ok();
+    // Programs started later, such as a browser, must not inherit these. Nothing else has run yet,
+    // so there is no other thread that could be reading the environment.
+    env::remove_var(CHILD);
+    env::remove_var(MESSAGE);
     std::panic::set_hook(Box::new(|panic| {
         eprintln!("ppa-slint: {panic}");
         explain(&panic.to_string());
     }));
-    match app(env::var(MESSAGE).ok()) {
+    match select(renderer).and_then(|()| app(message)) {
         Ok(Outcome::Finished) => ExitCode::SUCCESS,
         Ok(Outcome::Reported) => ExitCode::from(REPORTED),
         Err(error) => {
@@ -52,20 +68,51 @@ pub fn run(app: fn(Option<String>) -> Result<Outcome, slint::PlatformError>) -> 
     }
 }
 
-/// Pass the reason for a failure to the watching process, which logs it.
-fn explain(error: &str) {
-    let _ = write!(std::io::stdout(), "{error}");
-    let _ = std::io::stdout().flush();
+/// Use the renderer that the watching process asked for.
+fn select(renderer: String) -> Result<(), slint::PlatformError> {
+    if !renderer.is_empty() {
+        slint::BackendSelector::new()
+            .backend_name(renderer.clone())
+            .select()?;
+    }
+    let _ = CHOSEN.set(renderer);
+    Ok(())
 }
 
-/// One line for bug reports, written once the window is up.
-pub fn log_session() {
+/// The renderer that the watching process asked for.
+static CHOSEN: OnceLock<String> = OnceLock::new();
+
+fn tell(bytes: &[u8]) {
+    let mut pipe = std::io::stdout();
+    let _ = pipe.write_all(bytes).and_then(|()| pipe.flush());
+}
+
+/// Pass the reason for a failure to the watching process, which logs it.
+fn explain(error: &str) {
+    tell(error.as_bytes());
+}
+
+/// The user is closing the window. Call this before Slint starts to take it down: on Wayland that
+/// already happens before the event loop ends, and a broken graphics driver can crash there.
+pub fn closing(outcome: &Outcome) {
+    tell(&[match outcome {
+        Outcome::Finished => CLOSED_FINISHED,
+        Outcome::Reported => CLOSED_REPORTED,
+    }]);
+}
+
+/// The window has worked for a moment. Writes one line for bug reports.
+pub fn started() {
+    tell(&[WORKS]);
+    let chosen = CHOSEN.get().filter(|name| !name.is_empty()).cloned();
     eprintln!(
         "ppa-slint {}: session {}, window system {}, renderer {}",
         env!("CARGO_PKG_VERSION"),
         env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into()),
         if has_wayland() { "wayland" } else { "x11" },
-        env::var(RENDERER).unwrap_or_else(|_| "default".into()),
+        chosen
+            .or_else(|| env::var(RENDERER).ok())
+            .unwrap_or_else(|| "default".into()),
     );
 }
 
@@ -94,43 +141,74 @@ fn watch() -> ExitCode {
     }
 
     let mut problem = String::new();
+    let mut title = NOT_STARTED;
+    let mut working_system = None;
     for &(renderer, wayland) in &attempts {
-        match attempt(renderer, wayland, None) {
-            Ok(code) => return code,
-            Err(error) => {
-                eprintln!(
-                    "ppa-slint: could not run with {} on {}: {error}",
-                    renderer.unwrap_or("the chosen renderer"),
-                    if wayland { "wayland" } else { "x11" },
-                );
-                problem = error;
-            }
+        let (stopped, error) = match attempt(renderer, wayland, None) {
+            End::Closed(code) => return code,
+            End::NotDrawn(error) => (false, error),
+            End::Stopped(error) => (true, error),
+        };
+        eprintln!(
+            "ppa-slint: {} with {} on {}: {error}",
+            if stopped { "stopped" } else { "could not run" },
+            renderer.unwrap_or("the chosen renderer"),
+            if wayland { "wayland" } else { "x11" },
+        );
+        problem = error;
+        // Opening again by itself would hide that unsaved input is gone.
+        if stopped {
+            title = STOPPED;
+            working_system = Some(wayland);
+            break;
         }
     }
 
+    let program = env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .or_else(|| env::current_exe().ok())
+        .unwrap_or_else(|| "ppa-slint".into());
     let message = format!(
-        "The window could not be opened or stopped working.\n\n{problem}\n\n\
-         Purchases that were already saved are not affected."
+        "{title}\n{problem}\n\nPurchases that were already saved are safe.\n\n\
+         If this happens again, start it from a terminal with the software renderer:\n\
+         {RENDERER}=winit-software \"{}\"",
+        program.display()
     );
     let &(renderer, wayland) = attempts.last().expect("there is always an attempt");
-    if attempt(renderer, wayland, Some(&message)).is_err() {
+    if let End::NotDrawn(_) = attempt(renderer, working_system.unwrap_or(wayland), Some(&message)) {
         notify(&message);
     }
     ExitCode::FAILURE
 }
 
-/// Run the app once. An error means that it is worth trying another way to draw.
-fn attempt(
+/// How a run of the child process ended.
+enum End {
+    /// The user closed the window, or something stopped the app on purpose.
+    Closed(ExitCode),
+    /// No working window appeared, so it is worth trying another way to draw.
+    NotDrawn(String),
+    /// It failed after the window had worked.
+    Stopped(String),
+}
+
+/// Run the app once.
+fn attempt(renderer: Option<&str>, wayland: bool, message: Option<&str>) -> End {
+    match run_child(renderer, wayland, message) {
+        Ok((status, output)) => judge(status, &output),
+        Err(error) => End::NotDrawn(format!("cannot run the program: {error}")),
+    }
+}
+
+/// Returns how the child process ended and what it wrote to its pipe.
+fn run_child(
     renderer: Option<&str>,
     wayland: bool,
     message: Option<&str>,
-) -> Result<ExitCode, String> {
-    let program = env::current_exe().map_err(|e| format!("cannot locate the program: {e}"))?;
-    let mut command = Command::new(program);
-    command.env(CHILD, "1").stdout(Stdio::piped());
-    if let Some(renderer) = renderer {
-        command.env(RENDERER, renderer);
-    }
+) -> std::io::Result<(ExitStatus, Vec<u8>)> {
+    let mut command = Command::new(env::current_exe()?);
+    command
+        .env(CHILD, renderer.unwrap_or_default())
+        .stdout(Stdio::piped());
     if let Some(message) = message {
         command.env(MESSAGE, message);
     }
@@ -152,33 +230,41 @@ fn attempt(
             Ok(())
         });
     }
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("cannot start the program: {e}"))?;
-    let status = child
-        .wait()
-        .map_err(|e| format!("cannot watch the program: {e}"))?;
-    judge(status, &mut child)
+    let mut child = command.spawn()?;
+    let status = child.wait()?;
+    let mut output = vec![0; 4000];
+    // One read gets everything that is in the pipe.
+    let length = match &mut child.stdout {
+        Some(pipe) => pipe.read(&mut output)?,
+        None => 0,
+    };
+    output.truncate(length);
+    Ok((status, output))
 }
 
-fn judge(status: ExitStatus, child: &mut Child) -> Result<ExitCode, String> {
+fn judge(status: ExitStatus, output: &[u8]) -> End {
     const RUST_PANIC: i32 = 101;
     // Illegal instruction, trap, abort, bus error, arithmetic error and segmentation fault.
     const CRASHES: [i32; 6] = [4, 5, 6, 7, 8, 11];
-    match (status.code(), status.signal()) {
-        (Some(0), _) => Ok(ExitCode::SUCCESS),
+    let error = match (status.code(), status.signal()) {
+        (Some(0), _) => return End::Closed(ExitCode::SUCCESS),
         (Some(code), _) if code == i32::from(NOT_DRAWN) || code == RUST_PANIC => {
-            let mut text = [0; 2000];
-            let length = child
-                .stdout
-                .as_mut()
-                .and_then(|out| out.read(&mut text).ok())
-                .unwrap_or(0);
-            // The environment cannot carry a zero byte.
-            Err(String::from_utf8_lossy(&text[..length]).replace('\0', ""))
+            String::from_utf8_lossy(output)
+                .chars()
+                .filter(|c| !c.is_control() || *c == '\n')
+                .collect()
         }
-        (_, Some(signal)) if CRASHES.contains(&signal) => Err(format!("it crashed ({status})")),
-        _ => Ok(ExitCode::FAILURE),
+        (_, Some(signal)) if CRASHES.contains(&signal) => format!("It crashed ({status})."),
+        _ => return End::Closed(ExitCode::FAILURE),
+    };
+    if output.contains(&CLOSED_FINISHED) {
+        End::Closed(ExitCode::SUCCESS)
+    } else if output.contains(&CLOSED_REPORTED) {
+        End::Closed(ExitCode::FAILURE)
+    } else if output.contains(&WORKS) {
+        End::Stopped(error)
+    } else {
+        End::NotDrawn(error)
     }
 }
 
@@ -199,8 +285,8 @@ fn spare_keyboard_libraries(wayland: bool) -> Option<impl AsRef<OsStr>> {
 
 /// Slint cannot open any window, so ask the desktop to show the message.
 fn notify(message: &str) {
-    const TITLE: &str = "Purchase Priority could not start";
-    eprintln!("ppa-slint: {TITLE}. {message}");
+    let (title, details) = message.split_once('\n').unwrap_or((message, ""));
+    eprintln!("ppa-slint: {message}");
     let tools: [(&str, &[&str]); 3] = [
         (
             "zenity",
@@ -208,13 +294,13 @@ fn notify(message: &str) {
                 "--error",
                 "--no-markup",
                 "--title",
-                TITLE,
+                title,
                 "--text",
-                message,
+                details,
             ],
         ),
-        ("kdialog", &["--title", TITLE, "--error", message]),
-        ("notify-send", &["--urgency=critical", TITLE, message]),
+        ("kdialog", &["--title", title, "--error", details]),
+        ("notify-send", &["--urgency=critical", title, details]),
     ];
     for (tool, arguments) in tools {
         let result = Command::new(tool)

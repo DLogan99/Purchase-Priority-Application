@@ -1,10 +1,11 @@
-// Shown instead of the register when the app cannot start. It uses no style and no bundled font.
+// Shown when the app cannot start or has stopped. It uses no style and no bundled font.
 import { Button, Palette, TextEdit, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
 export component ErrorWindow inherits Window {
+    in property <string> heading;
     in property <string> message;
     callback dismissed();
-    title: "Purchase Priority could not start";
+    title: root.heading;
     icon: @image-url("../../packaging/ppa.svg");
     background: Palette.background;
     preferred-width: 560px;
@@ -12,7 +13,7 @@ export component ErrorWindow inherits Window {
 
     VerticalBox {
         Text {
-            text: "Purchase Priority could not start";
+            text: root.heading;
             color: Palette.foreground;
             font-size: 20px;
             font-weight: 700;

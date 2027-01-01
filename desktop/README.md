@@ -10,7 +10,7 @@ If something is wrong at start-up, a window says what.
 
 ## Graphics problems
 
-The app draws with OpenGL. If that fails or crashes, it starts again with the software renderer, and then over X11 if the session is Wayland. It cannot notice a window that opens but stays blank or garbled. Force the software renderer in that case:
+The app draws with OpenGL. If that fails or crashes at start-up, it tries the software renderer, and then X11 if the session is Wayland. If the app crashes later, a window says so and it does not reopen by itself. It cannot notice a window that opens but stays blank or garbled. Force the software renderer in that case:
 
 ```sh
 SLINT_BACKEND=winit-software ./PPA-slint-preview-x86_64.AppImage

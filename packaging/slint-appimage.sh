@@ -39,6 +39,9 @@ export APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64
 for library in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
   install -Dm644 "$libraries/$library" "$appdir/usr/lib/keyboard/$library"
 done
+for package in libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1; do
+  install -Dm644 "/usr/share/doc/$package/copyright" "$appdir/usr/share/doc/$package/copyright"
+done
 
 # Run only the packing plugin: linuxdeploy itself would copy libxkbcommon into the search path again.
 (cd "$work" && ./linuxdeploy --appimage-extract >/dev/null)
