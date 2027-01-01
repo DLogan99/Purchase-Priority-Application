@@ -288,6 +288,12 @@ component CoreMap inherits Rectangle {
         y: 0;
         text: "CORE MAP";
     }
+    // An unlit lamp stands for no item.
+    function pick(index: int) {
+        if (index < App.items.length) {
+            App.select(index);
+        }
+    }
     grid := Rectangle {
         x: (parent.width - self.width) / 2;
         y: 20px;
@@ -308,7 +314,7 @@ component CoreMap inherits Rectangle {
         }
         TouchArea {
             clicked => {
-                App.select(root.start + floor(self.mouse-y / root.cell) * root.columns + floor(self.mouse-x / root.cell));
+                root.pick(root.start + floor(self.mouse-y / root.cell) * root.columns + floor(self.mouse-x / root.cell));
             }
         }
     }
@@ -355,6 +361,8 @@ export component ReactorRegister inherits Rectangle {
             if (!App.blocked && !event.modifiers.control && !event.modifiers.alt
                 && !event.modifiers.meta && App.type-to-find(event.text)) {
                 bank.focus();
+                // The item found can be the selected one, scrolled out of sight.
+                bank.reveal();
                 return accept;
             }
             reject
@@ -558,6 +566,12 @@ export component ReactorRegister inherits Rectangle {
                         }
                         function go(index: int) {
                             App.select(index);
+                            self.reveal();
+                        }
+                        focus-gained(reason) => {
+                            if (reason == FocusReason.tab-navigation) {
+                                self.reveal();
+                            }
                         }
                         key-pressed(event) => {
                             if (event.modifiers.control || event.modifiers.alt) {
@@ -671,8 +685,11 @@ export component ReactorRegister inherits Rectangle {
                         height: 70px;
                         border-radius: 5px;
                         background: Steel.tone.room;
-                        border-width: 1px;
-                        border-color: Steel.tone.accent;
+                        // There is no rod to show the focus.
+                        border-width: bank.has-focus ? 2px : 1px;
+                        border-color: bank.has-focus ? white : Steel.tone.accent;
+                        drop-shadow-blur: bank.has-focus ? 12px : 0px;
+                        drop-shadow-color: bank.has-focus ? Steel.tone.accent : transparent;
                         Spoken {
                             text: "NO ITEMS YET\nPress ADD ITEM or Ctrl+N";
                             horizontal-alignment: center;

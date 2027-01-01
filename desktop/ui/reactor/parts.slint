@@ -502,8 +502,8 @@ export component Knob inherits Rectangle {
     in property <string> meaning;
     in property <color> tint: Steel.green;
     in property <length> size: 62px;
-    // The saved position, which is marked once the value differs. -1 if there is none.
-    in property <int> saved: -1;
+    // The position before the edit, which is marked once the value differs. -1 if there is none.
+    in property <int> before: -1;
     in-out property <int> value;
     callback picked(value: int);
     callback focused();
@@ -552,7 +552,7 @@ export component Knob inherits Rectangle {
             height: 6px;
             border-radius: 3px;
             background: lit <= root.value && root.value > 0 ? root.tint : Steel.tone.metal-mid;
-            if lit == root.saved && root.value != root.saved: Rectangle {
+            if lit == root.before && root.value != root.before: Rectangle {
                 width: 14px;
                 height: 14px;
                 border-radius: 7px;

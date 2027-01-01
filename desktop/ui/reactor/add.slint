@@ -10,7 +10,7 @@ component KnobBank inherits Plate {
     in property <color> tint;
     in property <string> intro;
     in property <bool> large;
-    // Mark the saved position of every knob.
+    // Mark where every knob was before the edit.
     in property <bool> mark;
     property <int> active: -1;
     callback turned(category: int, value: int);
@@ -31,7 +31,7 @@ component KnobBank inherits Plate {
         meaning: root.texts[i][root.values[i]];
         init => {
             if (root.mark) {
-                self.saved = root.values[i];
+                self.before = root.values[i];
             }
         }
         focused => { root.active = i; }
@@ -123,7 +123,7 @@ component Toggle inherits Rectangle {
     }
 }
 
-// Hangs on the console while a saved item is open: what it is, between warning stripes.
+// Hangs on the console while an item is being edited: what it is, between warning stripes.
 component ServiceTag inherits Rectangle {
     in property <Item> item;
     in property <bool> large;
@@ -150,9 +150,9 @@ component ServiceTag inherits Rectangle {
 
 export component ReactorAdd inherits Rectangle {
     property <bool> large: root.height > 900px && root.width > 1400px;
-    // The item as it was saved. Only the Edit form has one.
-    property <Item> saved: App.items[App.selected];
-    property <int> change: Draft.score - root.saved.score;
+    // The item before the edit. It need not be in the file yet, if saving failed.
+    property <Item> before: App.items[App.selected];
+    property <int> change: Draft.score - root.before.score;
     background: @linear-gradient(180deg, Steel.tone.room-top 0%, Steel.tone.room 60%);
 
     VerticalLayout {
@@ -178,12 +178,12 @@ export component ReactorAdd inherits Rectangle {
                 if Draft.editing: ServiceTag {
                     x: 12px;
                     height: root.large ? 36px : 28px;
-                    item: root.saved;
+                    item: root.before;
                     large: root.large;
                 }
             }
             Spoken {
-                text: (Draft.editing ? "RINGS MARK SAVED SETTINGS" : "TAB MOVES") + "   ARROWS OR 0-5 TURN A DIAL";
+                text: (Draft.editing ? "RINGS MARK DIALS BEFORE THE EDIT" : "TAB MOVES") + "   ARROWS OR 0-5 TURN A DIAL";
                 font-size: root.large ? 16px : 13px;
                 vertical-alignment: center;
             }
@@ -308,7 +308,7 @@ export component ReactorAdd inherits Rectangle {
                     Gauge {
                         height: self.width * 0.63;
                         level: Draft.level;
-                        mark: Draft.editing ? root.saved.level : -1;
+                        mark: Draft.editing ? root.before.level : -1;
                         caption: "% OF TOP SCORE";
                     }
                     HorizontalLayout {
@@ -336,14 +336,14 @@ export component ReactorAdd inherits Rectangle {
                             color: Steel.lamp(Draft.verdict);
                         }
                     }
-                    // What the edit does to the score. The saved one is also marked on the dial.
+                    // What the edit does to the score. The one before is also marked on the dial.
                     if Draft.editing: HorizontalLayout {
                         vertical-stretch: 0;
                         accessible-role: AccessibleRole.text;
-                        accessible-label: "Saved score " + root.saved.score + ", change " + root.change;
+                        accessible-label: "Score before " + root.before.score + ", change " + root.change;
                         Label {
                             horizontal-stretch: 1;
-                            text: "SAVED " + root.saved.score;
+                            text: "BEFORE " + root.before.score;
                             font-size: root.large ? 18px : 14px;
                         }
                         Label {
