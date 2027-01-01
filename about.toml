@@ -1,4 +1,4 @@
-# Licence notices for the Slint app (#102). `packaging/slint-appimage.sh` runs
+# Licence notices for the app (#102). `packaging/linux-appimage.sh` runs
 # `cargo about generate` with this file and `about.hbs`, and ships the result in the AppImage.
 # A crate with a licence missing from this list stops the build.
 accepted = [
