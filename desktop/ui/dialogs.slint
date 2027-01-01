@@ -152,7 +152,8 @@ export component Board inherits Rectangle {
             Spoken {
                 text: Skin.caption(root.title);
                 font-family: Skin.look.title-font;
-                font-size: Skin.look.title-size;
+                // A purchase name can have 120 characters.
+                font-size: Skin.look.title-size * (root.title.character-count > 60 ? 75% : 100%);
                 font-weight: Skin.look.stepped ? 400 : 600;
                 letter-spacing: Skin.look.stepped ? 0px : 2px;
                 color: Skin.palette.heading;
@@ -237,7 +238,10 @@ export component DialogButton inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         clicked => {
-            scope.focus();
+            // Asking a disabled scope would pass the focus to whatever comes next in the window.
+            if (root.takes-focus) {
+                scope.focus();
+            }
             root.clicked();
         }
     }
@@ -259,11 +263,19 @@ export component ButtonKeys inherits FocusScope {
     in property <int> count: 1;
     // How many buttons stand side by side.
     in property <int> columns: 1;
-    out property <int> current: 0;
+    in-out property <int> current: 0;
+    // A question can open on top of this dialog, which then needs the keyboard back.
+    in property <bool> topmost;
+    property <bool> asking: Ask.open;
     callback chosen(index: int);
     callback escaped();
 
     init => { self.focus(); }
+    changed asking => {
+        if (!root.asking && !root.topmost) {
+            self.focus();
+        }
+    }
     key-pressed(event) => {
         if (event.text == Key.Return || event.text == Key.Space) {
             root.chosen(root.current);
@@ -298,6 +310,8 @@ export component AskDialog inherits Board {
         accessible-live-region: AccessibleLiveness.assertive;
     }
     keys := ButtonKeys {
+        topmost: true;
+        current <=> Ask.current;
         count: Ask.answers.length;
         columns: Ask.answers.length;
         height: 40px;

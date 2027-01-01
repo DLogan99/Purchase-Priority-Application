@@ -206,6 +206,8 @@ fn open_ask(window: &AppWindow, title: &str, text: &str, answers: &[&str]) {
     ask.set_text(text.into());
     let answers = answers.iter().map(|&a| SharedString::from(a));
     ask.set_answers(ModelRc::new(VecModel::from_iter(answers)));
+    // One question can follow another while the dialog stays open.
+    ask.set_current(0);
     ask.set_open(true);
 }
 
@@ -387,7 +389,7 @@ fn open_link(window: &AppWindow, desk: &mut Desk) {
     };
     match desk.session.link(id) {
         Ok(url) => {
-            say(window, &format!("Opening {url}"));
+            say(window, "Opening the link in your browser.");
             let window = window.as_weak();
             helpers::open_link(url, move |error| {
                 let _ = window.upgrade_in_event_loop(move |window| {
@@ -541,7 +543,8 @@ fn export(window: &AppWindow, desk: &mut Desk, path: &Path) {
     match result {
         Ok(()) => {
             let count = items(state.purchases.len());
-            say(window, &format!("Exported {count} to {}", path.display()));
+            let name = path.file_name().unwrap_or_default().display();
+            say(window, &format!("Exported {count} to {name}."));
         }
         Err(error) => message(window, "Export failed", &error),
     }

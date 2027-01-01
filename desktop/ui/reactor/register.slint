@@ -374,7 +374,9 @@ export component ReactorRegister inherits Rectangle {
                     }
                     init => {
                         self.reveal();
-                        self.focus();
+                        if (!App.blocked) {
+                            self.focus();
+                        }
                     }
                     property <int> chosen: App.selected;
                     changed chosen => { self.reveal(); }

@@ -30,12 +30,22 @@ ppa-slint 0.1.0: session wayland, window system wayland, renderer winit-femtovg
 | --- | --- |
 | Arrows, Page Up/Down, Home, End | Select a purchase |
 | Tab, Shift+Tab | Move between controls |
-| Ctrl+N | Add a purchase |
+| Letters and digits | Find a purchase by name |
+| Ctrl+N, Ctrl+E | Add a purchase, edit the selected one |
+| F10 | Menu with every action |
 | 0-5 or arrows | Set the focused rating |
-| Ctrl+S, Esc | Save or cancel the form |
-| Ctrl+T | Switch style, until there are settings |
+| Ctrl+S | Save the form, or try a failed save again |
+| Esc | Cancel or close |
 | Ctrl+R | Reload the file |
 | F1 | About, with the Slint credit |
+
+## Files
+
+Changes are saved at once. If that fails, they are kept in the window and marked as unsaved until Ctrl+S works.
+
+Export and Restore use the file chooser of the desktop, through its portal (`xdg-desktop-portal`), or `zenity` if there is none. The file chooser is what asks before a file is replaced.
+
+**Install desktop icon** is not available in the preview, because it would replace the icon of the released application.
 
 ## Build
 

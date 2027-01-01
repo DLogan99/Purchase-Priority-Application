@@ -48,6 +48,8 @@ export global Ask {
     in property <string> text;
     // The first answer is the safe one, and Escape chooses it.
     in property <[string]> answers;
+    // The answer that Return gives. Each question starts with the first one.
+    in-out property <int> current;
     callback answer(index: int);
 }
 

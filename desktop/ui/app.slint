@@ -26,11 +26,11 @@ export component AppWindow inherits Window {
 
     property <bool> in-register: App.page == Page.register && !App.blocked;
 
-    // A question over the form leaves no control with the focus. The lists of the styles and the
-    // other dialogs take it back themselves.
+    // A question over the About screen leaves no control with the focus. The lists and forms of the
+    // styles and the other dialogs take it back themselves.
     property <bool> asking: Ask.open;
     changed asking => {
-        if (!self.asking && App.page != Page.register) {
+        if (!self.asking && App.page == Page.about) {
             shortcuts.focus();
         }
     }

@@ -1,6 +1,6 @@
 // Reactor Add form: a commissioning desk. Everything is on one panel, with rotary selectors
 // for the ratings and a live gauge showing the score the entries would produce.
-import { App, Draft } from "../register.slint";
+import { App, Ask, Draft } from "../register.slint";
 import { Steel, Label, Spoken, Plate, Lamp, Readout, Gauge, Meter, Knob, Entry, Selector, PushButton } from "parts.slint";
 
 component KnobBank inherits Plate {
@@ -160,6 +160,13 @@ export component ReactorAdd inherits Rectangle {
                         value <=> Draft.name;
                         edited => { Draft.changed-value(); }
                         init => { self.focus(); }
+                        // Back to the form after a question on top of it.
+                        property <bool> asking: Ask.open;
+                        changed asking => {
+                            if (!self.asking) {
+                                self.focus();
+                            }
+                        }
                     }
                     Entry {
                         large: root.large;
