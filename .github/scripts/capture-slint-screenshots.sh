@@ -275,6 +275,16 @@ revision() { awk '$1 == "revision" {print $2}' "$preview"; }
 saved_since() { [[ "$(revision)" != "$1" ]]; }
 purchases() { grep -c ^purchase "$preview"; }
 
+# A snapshot $1 to compare with, once the screen has stopped changing. The app saves before it draws
+# the result, and drawing can be slow without OpenGL.
+settled() {
+  snapshot "$1"
+  sleep 0.5
+  same "$1"
+}
+look() { await "the screen did not settle" settled "$1"; }
+about_open() { changed menu && changed register; }
+
 # Every shortcut, each with a result that only it can give. Nearly all end in a save, which always
 # changes the revision in the register file. The register is put back at the end.
 check_shortcuts() {
@@ -287,22 +297,26 @@ check_shortcuts() {
   keys ctrl+s
   await "Ctrl+S did not save the register" saved_since "$before"
 
-  snapshot register
+  look register
   keys ctrl+n
   await "Ctrl+N did not open the Add form" changed register
   write "shortcut-added"
+  look form
   keys ctrl+s
   await "Ctrl+S did not save the new purchase" grep -q "shortcut-added" "$preview"
+  await "Ctrl+S did not close the Add form" changed form
   (($(purchases) == count + 1)) || die "Ctrl+N did not add one purchase"
 
   # The new purchase is selected.
-  snapshot register
+  look register
   keys ctrl+e
   await "Ctrl+E did not open the Edit form" changed register
   write "revised"
+  look form
   before=$(revision)
   keys ctrl+s
   await "Ctrl+S did not save the edit" saved_since "$before"
+  await "Ctrl+S did not close the Edit form" changed form
   grep -q "revised" "$preview" && (($(purchases) == count + 1)) ||
     die "Ctrl+E did not edit the selected purchase"
 
@@ -314,19 +328,23 @@ check_shortcuts() {
   grep -q "^budget[[:space:]]777700$" "$preview" || die "Ctrl+R did not load the changed register"
 
   # Save is next to the first entry of the menu.
-  snapshot register
-  before=$(revision)
+  look register
   keys F10
   await "F10 did not open the menu" changed register
+  look menu
+  before=$(revision)
   keys Right Return
   await "F10 did not open a menu that can save" saved_since "$before"
+  await "the menu did not close" changed menu
 
   # The About screen, first from the menu, then with its own key. Escape leaves it.
-  snapshot register
-  open_menu Down Down Right Right
-  await "F10 did not open a menu with About" changed register
-  sleep 0.5
-  snapshot about
+  look register
+  keys F10
+  await "F10 did not open the menu again" changed register
+  look menu
+  keys Down Down Right Right Return
+  await "F10 did not open a menu with About" about_open
+  look about
   keys Escape
   await "Escape did not leave the About screen" same register
   keys F1
